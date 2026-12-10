@@ -16,6 +16,8 @@ namespace ReeldGame
         private const double EnemySize = 32;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
+        private const double EnemySpeed = 2.0;
+        private const double EnemyStopDistance = 40;
 
         private readonly Knight _knight;
         private readonly LevelInfo _level;
@@ -83,7 +85,14 @@ namespace ReeldGame
 
         private void GameLoop(object? sender, EventArgs e)
         {
-            if (_victory || _autoFighting)
+            if (_victory)
+            {
+                return;
+            }
+
+            UpdateEnemyMovement();
+
+            if (_autoFighting)
             {
                 return;
             }
@@ -173,6 +182,36 @@ namespace ReeldGame
         {
             _playerX = Math.Clamp(_playerX, 0, Math.Max(0, Arena.ActualWidth - PlayerSize));
             _playerY = Math.Clamp(_playerY, 0, Math.Max(0, Arena.ActualHeight - PlayerSize));
+        }
+
+        // Враг не стоит на месте: он преследует героя, но останавливается на дистанции удара.
+        private void UpdateEnemyMovement()
+        {
+            if (!_enemy.IsAlive || !_knight.IsAlive)
+            {
+                return;
+            }
+
+            double dx = (_playerX + PlayerSize / 2) - (_enemyX + EnemySize / 2);
+            double dy = (_playerY + PlayerSize / 2) - (_enemyY + EnemySize / 2);
+            double distance = Math.Sqrt(dx * dx + dy * dy);
+
+            if (distance <= EnemyStopDistance || distance == 0)
+            {
+                return;
+            }
+
+            double step = Math.Min(EnemySpeed, distance - EnemyStopDistance);
+            _enemyX += dx / distance * step;
+            _enemyY += dy / distance * step;
+            ClampEnemy();
+            UpdatePositions();
+        }
+
+        private void ClampEnemy()
+        {
+            _enemyX = Math.Clamp(_enemyX, 0, Math.Max(0, Arena.ActualWidth - EnemySize));
+            _enemyY = Math.Clamp(_enemyY, 0, Math.Max(0, Arena.ActualHeight - EnemySize));
         }
 
         private double DistanceToEnemy()
