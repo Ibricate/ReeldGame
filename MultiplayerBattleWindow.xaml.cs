@@ -18,6 +18,8 @@ namespace ReeldGame
         private const double EnemySize = 32;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
+        private const double EnemySpeed = 2.0;
+        private const double EnemyStopDistance = 40;
         private const int PlayerDamage = 20;
         private const int PlayerMaxHp = 120;
 
@@ -158,6 +160,11 @@ namespace ReeldGame
             if (_closing || _victory || _defeat)
             {
                 return;
+            }
+
+            if (_isHost)
+            {
+                UpdateEnemyMovement();
             }
 
             if (_isHost && _tick % 3 == 0)
@@ -658,6 +665,65 @@ namespace ReeldGame
             double dx = x + PlayerSize / 2 - (_enemyX + EnemySize / 2);
             double dy = y + PlayerSize / 2 - (_enemyY + EnemySize / 2);
             return Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        // Враг не стоит на месте: хост ведёт его к ближайшему живому игроку,
+        // а клиенты получают актуальные координаты в сообщении "state".
+        private void UpdateEnemyMovement()
+        {
+            if (_enemyHp <= 0)
+            {
+                return;
+            }
+
+            BattlePlayer? target = null;
+            double bestDistance = double.MaxValue;
+
+            foreach (BattlePlayer player in _players.Values)
+            {
+                if (!player.Alive)
+                {
+                    continue;
+                }
+
+                double distance = DistanceToEnemy(player.X, player.Y);
+                if (distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    target = player;
+                }
+            }
+
+            if (target is null || bestDistance <= EnemyStopDistance)
+            {
+                return;
+            }
+
+            double dx = (target.X + PlayerSize / 2) - (_enemyX + EnemySize / 2);
+            double dy = (target.Y + PlayerSize / 2) - (_enemyY + EnemySize / 2);
+            double distanceToTarget = Math.Sqrt(dx * dx + dy * dy);
+
+            if (distanceToTarget == 0)
+            {
+                return;
+            }
+
+            double step = Math.Min(EnemySpeed, distanceToTarget - EnemyStopDistance);
+            if (step <= 0)
+            {
+                return;
+            }
+
+            _enemyX += dx / distanceToTarget * step;
+            _enemyY += dy / distanceToTarget * step;
+            ClampEnemy();
+            EnsureEnemyVisual();
+        }
+
+        private void ClampEnemy()
+        {
+            _enemyX = Math.Clamp(_enemyX, 0, Math.Max(0, Arena.ActualWidth - EnemySize));
+            _enemyY = Math.Clamp(_enemyY, 0, Math.Max(0, Arena.ActualHeight - EnemySize));
         }
 
         private void ClampPlayer(BattlePlayer player)
