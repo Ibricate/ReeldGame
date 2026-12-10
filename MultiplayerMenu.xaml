@@ -1,0 +1,44 @@
+<UserControl x:Class="ReeldGame.MultiplayerMenu"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             mc:Ignorable="d"
+             d:DesignHeight="450" d:DesignWidth="800">
+    <Grid Margin="20">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel>
+            <TextBlock Text="Многопользовательская игра" FontSize="24" FontWeight="Bold" Foreground="White"/>
+            <TextBlock Text="Максимум 4 игрока. Один игрок создаёт игру, остальные подключаются по IP."
+                       FontSize="13" Foreground="#FFD0D0D0" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" VerticalAlignment="Center">
+            <TextBlock Text="Ваше имя" Foreground="White" FontSize="14"/>
+            <TextBox x:Name="NameBox" Text="Игрок" Width="240" Height="28"
+                     HorizontalAlignment="Left" Margin="0,4,0,12"/>
+
+            <TextBlock Text="IP хоста (нужен для подключения)" Foreground="White" FontSize="14"/>
+            <TextBox x:Name="IpBox" Text="127.0.0.1" Width="240" Height="28"
+                     HorizontalAlignment="Left" Margin="0,4,0,16"/>
+
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="HostButton" Content="Создать игру (хост)" Width="190" Height="34"
+                        Margin="0,0,8,0" Click="Host_Click"/>
+                <Button x:Name="JoinButton" Content="Подключиться к игре" Width="190" Height="34"
+                        Click="Join_Click"/>
+            </StackPanel>
+
+            <TextBlock x:Name="StatusText" Foreground="#FFFFD27A" FontSize="13"
+                       Margin="0,14,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Button Grid.Row="2" Content="Назад" Width="100" Height="32"
+                HorizontalAlignment="Right" Click="Back_Click"/>
+    </Grid>
+</UserControl>
