@@ -18,7 +18,6 @@ namespace ReeldGame
         private const double EnemySize = 32;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
-        private const double EnemySpeed = 2.0;
         private const double EnemyStopDistance = 40;
         private const int PlayerDamage = 20;
         private const int PlayerMaxHp = 120;
@@ -71,6 +70,8 @@ namespace ReeldGame
         private string _enemyName;
         private int _enemyHp;
         private int _enemyMaxHp;
+        private int _enemyDamage;
+        private double _enemySpeed;
         private bool _victory;
         private bool _defeat;
         private bool _closing;
@@ -88,6 +89,8 @@ namespace ReeldGame
             _enemyName = level.EnemyName;
             _enemyMaxHp = level.EnemyMaxHp;
             _enemyHp = _enemyMaxHp;
+            _enemyDamage = level.EnemyDamage;
+            _enemySpeed = level.EnemySpeed;
 
             if (_isHost)
             {
@@ -385,7 +388,8 @@ namespace ReeldGame
             }
             else
             {
-                int retaliation = Random.Shared.Next(10, 21);
+                int minHit = Math.Max(1, _enemyDamage / 2);
+                int retaliation = Random.Shared.Next(minHit, _enemyDamage + 1);
                 player.Hp = Math.Max(0, player.Hp - retaliation);
 
                 if (player.Hp == 0)
@@ -418,6 +422,16 @@ namespace ReeldGame
             if (message.EnemyMaxHp > 0)
             {
                 _enemyMaxHp = message.EnemyMaxHp;
+            }
+
+            if (message.EnemyDamage > 0)
+            {
+                _enemyDamage = message.EnemyDamage;
+            }
+
+            if (message.EnemySpeed > 0)
+            {
+                _enemySpeed = message.EnemySpeed;
             }
 
             if (!string.IsNullOrWhiteSpace(message.EnemyName))
@@ -653,6 +667,9 @@ namespace ReeldGame
                 EnemyHp = _enemyHp,
                 EnemyMaxHp = _enemyMaxHp,
                 EnemyName = _enemyName,
+                EnemyDamage = _enemyDamage,
+                EnemySpeed = _enemySpeed,
+                LevelId = _level.Id,
                 Victory = _victory,
                 Defeat = _defeat
             };
@@ -708,7 +725,7 @@ namespace ReeldGame
                 return;
             }
 
-            double step = Math.Min(EnemySpeed, distanceToTarget - EnemyStopDistance);
+            double step = Math.Min(_enemySpeed, distanceToTarget - EnemyStopDistance);
             if (step <= 0)
             {
                 return;

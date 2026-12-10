@@ -11,7 +11,7 @@ namespace ReeldGame
     public partial class MultiplayerLobby : UserControl
     {
         private readonly IMultiplayerSession _session;
-        private readonly LevelInfo _level;
+        private LevelInfo _level;
         private MultiplayerBattleWindow? _battleWindow;
         private bool _leaving;
 
@@ -30,6 +30,7 @@ namespace ReeldGame
             RoleText.Text = session.IsHost
                 ? $"Вы — хост. Порт {MultiplayerHost.Port}. Ожидание игроков (до {MultiplayerHost.MaxPlayers})."
                 : "Вы подключены к хосту. Ожидание начала игры.";
+            LevelText.Text = $"Уровень: {_level.Name}";
 
             StartButton.Visibility = session.IsHost ? Visibility.Visible : Visibility.Collapsed;
             UpdatePlayers();
@@ -83,8 +84,11 @@ namespace ReeldGame
             await _session.SendAsync(new NetMessage
             {
                 Type = "start",
+                LevelId = _level.Id,
                 EnemyName = _level.EnemyName,
-                EnemyMaxHp = _level.EnemyMaxHp
+                EnemyMaxHp = _level.EnemyMaxHp,
+                EnemyDamage = _level.EnemyDamage,
+                EnemySpeed = _level.EnemySpeed
             });
 
             OpenBattleWindow();
@@ -99,6 +103,13 @@ namespace ReeldGame
                     {
                         if (!_leaving)
                         {
+                            LevelInfo? synced = LevelInfo.FindById(message.LevelId);
+                            if (synced is not null)
+                            {
+                                _level = synced;
+                                LevelText.Text = $"Уровень: {_level.Name}";
+                            }
+
                             OpenBattleWindow();
                         }
                     }));

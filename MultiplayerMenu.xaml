@@ -27,6 +27,11 @@
             <TextBox x:Name="IpBox" Text="127.0.0.1" Width="240" Height="28"
                      HorizontalAlignment="Left" Margin="0,4,0,16"/>
 
+            <TextBlock Text="Уровень (выбирает хост)" Foreground="White" FontSize="14"/>
+            <ComboBox x:Name="LevelBox" Width="240" Height="28"
+                      HorizontalAlignment="Left" Margin="0,4,0,16"
+                      SelectionChanged="LevelBox_SelectionChanged"/>
+
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="HostButton" Content="Создать игру (хост)" Width="190" Height="34"
                         Margin="0,0,8,0" Click="Host_Click"/>

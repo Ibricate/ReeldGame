@@ -31,6 +31,9 @@ namespace ReeldGame.Networking
         public int EnemyHp { get; set; }
         public int EnemyMaxHp { get; set; }
         public string? EnemyName { get; set; }
+        public int EnemyDamage { get; set; }
+        public double EnemySpeed { get; set; }
+        public string? LevelId { get; set; }
         public bool Victory { get; set; }
         public bool Defeat { get; set; }
     }

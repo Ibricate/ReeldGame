@@ -16,7 +16,6 @@ namespace ReeldGame
         private const double EnemySize = 32;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
-        private const double EnemySpeed = 2.0;
         private const double EnemyStopDistance = 40;
 
         private readonly Knight _knight;
@@ -40,7 +39,7 @@ namespace ReeldGame
 
             _knight = knight;
             _level = level;
-            _enemy = new Enemy(level.EnemyName, level.EnemyMaxHp, 20);
+            _enemy = new Enemy(level.EnemyName, level.EnemyMaxHp, level.EnemyDamage);
 
             UpdateHud();
 
@@ -184,7 +183,6 @@ namespace ReeldGame
             _playerY = Math.Clamp(_playerY, 0, Math.Max(0, Arena.ActualHeight - PlayerSize));
         }
 
-        // Враг не стоит на месте: он преследует героя, но останавливается на дистанции удара.
         private void UpdateEnemyMovement()
         {
             if (!_enemy.IsAlive || !_knight.IsAlive)
@@ -201,7 +199,7 @@ namespace ReeldGame
                 return;
             }
 
-            double step = Math.Min(EnemySpeed, distance - EnemyStopDistance);
+            double step = Math.Min(_level.EnemySpeed, distance - EnemyStopDistance);
             _enemyX += dx / distance * step;
             _enemyY += dy / distance * step;
             ClampEnemy();
@@ -235,7 +233,9 @@ namespace ReeldGame
             }
 
             _enemy.TakeDamage(_knight.LightDamage);
-            _knight.TakeDamage(rnd.Next(10,_enemy.BaseDamage));
+
+            int minHit = Math.Max(1, _enemy.BaseDamage / 2);
+            _knight.TakeDamage(rnd.Next(minHit, _enemy.BaseDamage + 1));
             UpdateHud();
 
             if (_enemy.IsAlive)
@@ -247,7 +247,7 @@ namespace ReeldGame
                 KillEnemy();
             }
             if (!_knight.IsAlive)
-            { 
+            {
                 KillPlayer();
             }
         }

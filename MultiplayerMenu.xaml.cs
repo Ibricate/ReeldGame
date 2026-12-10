@@ -11,6 +11,42 @@ namespace ReeldGame
         public MultiplayerMenu()
         {
             InitializeComponent();
+
+            LevelBox.ItemsSource = LevelInfo.All;
+            LevelBox.DisplayMemberPath = nameof(LevelInfo.Name);
+
+            int index = FindSelectedIndex(GameSession.SelectedLevel);
+            LevelBox.SelectedIndex = index;
+            GameSession.SelectedLevel = LevelInfo.All[index];
+        }
+
+        private static int FindSelectedIndex(LevelInfo? selected)
+        {
+            if (selected is null)
+            {
+                return 0;
+            }
+
+            for (int i = 0; i < LevelInfo.All.Count; i++)
+            {
+                if (string.Equals(LevelInfo.All[i].Id, selected.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return 0;
+        }
+
+        private LevelInfo SelectedLevel =>
+            LevelBox.SelectedItem as LevelInfo ?? LevelInfo.ForestAmbush;
+
+        private void LevelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (LevelBox.SelectedItem is LevelInfo level)
+            {
+                GameSession.SelectedLevel = level;
+            }
         }
 
         private void Host_Click(object sender, RoutedEventArgs e)
@@ -29,7 +65,9 @@ namespace ReeldGame
                 return;
             }
 
-            NavigateTo(new MultiplayerLobby(host, LevelInfo.ForestAmbush));
+            LevelInfo level = SelectedLevel;
+            GameSession.SelectedLevel = level;
+            NavigateTo(new MultiplayerLobby(host, level));
         }
 
         private async void Join_Click(object sender, RoutedEventArgs e)
@@ -59,7 +97,7 @@ namespace ReeldGame
                 return;
             }
 
-            NavigateTo(new MultiplayerLobby(client, LevelInfo.ForestAmbush));
+            NavigateTo(new MultiplayerLobby(client, SelectedLevel));
         }
 
         private string GetPlayerName()
