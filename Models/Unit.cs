@@ -2,7 +2,6 @@ using System;
 
 namespace ReeldGame.Models
 {
-    // Базовый класс взят из SimpleCardGameRpo_24_1-test и адаптирован под WPF.
     public abstract class Unit
     {
         public int MaxHp { get; private set; }
