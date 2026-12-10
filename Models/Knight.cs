@@ -1,6 +1,5 @@
 namespace ReeldGame.Models
 {
-    // Один класс персонажа из SimpleCardGameRpo_24_1-test.
     public sealed class Knight : Unit, IMeleeUnits, IShielderUnits
     {
         public int Armor { get; set; }
