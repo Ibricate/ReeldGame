@@ -43,10 +43,29 @@ namespace ReeldGame
             _level = level;
             _enemy = new Enemy(level.EnemyName, level.EnemyMaxHp, level.EnemyDamage);
 
+            ApplyUnitTextures();
             UpdateHud();
 
             Loaded += BattleWindow_Loaded;
             Closed += (_, _) => _timer.Stop();
+        }
+
+        private void ApplyUnitTextures()
+        {
+            Brush? playerTexture = UnitTexture.GetPlayerBrush();
+            if (playerTexture is not null)
+            {
+                PlayerSquare.Fill = playerTexture;
+            }
+
+            Brush? enemyTexture = UnitTexture.GetEnemyBrush(_level.Id);
+            if (enemyTexture is not null)
+            {
+                EnemySquare.Fill = enemyTexture;
+            }
+
+            RenderOptions.SetBitmapScalingMode(PlayerSquare, BitmapScalingMode.NearestNeighbor);
+            RenderOptions.SetBitmapScalingMode(EnemySquare, BitmapScalingMode.NearestNeighbor);
         }
 
         private async void BattleWindow_Loaded(object sender, RoutedEventArgs e)

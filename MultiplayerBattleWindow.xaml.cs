@@ -557,8 +557,11 @@ namespace ReeldGame
                     Width = PlayerSize,
                     Height = PlayerSize,
                     RadiusX = 2,
-                    RadiusY = 2
+                    RadiusY = 2,
+                    StrokeThickness = 1
                 };
+
+                RenderOptions.SetBitmapScalingMode(rectangle, BitmapScalingMode.NearestNeighbor);
 
                 var label = new TextBlock
                 {
@@ -578,12 +581,17 @@ namespace ReeldGame
             Canvas.SetLeft(visual.Label, Math.Max(0, player.X - 6));
             Canvas.SetTop(visual.Label, Math.Max(0, player.Y - 17));
 
-            visual.Rectangle.Fill = player.Alive
-                ? PlayerBrushes[Math.Abs(player.Id) % PlayerBrushes.Length]
-                : Brushes.Gray;
+            Brush playerColor = PlayerBrushes[Math.Abs(player.Id) % PlayerBrushes.Length];
+            Brush playerTexture = UnitTexture.GetPlayerBrush() ?? playerColor;
+
+            visual.Rectangle.Fill = player.Alive ? playerTexture : Brushes.Gray;
             visual.Rectangle.Opacity = player.Alive ? 1 : 0.35;
-            visual.Rectangle.Stroke = player.Id == _localId ? Brushes.White : Brushes.Transparent;
-            visual.Rectangle.StrokeThickness = player.Id == _localId ? 2 : 0;
+            visual.Rectangle.Stroke = player.Alive
+                ? (player.Id == _localId ? Brushes.White : playerColor)
+                : Brushes.Transparent;
+            visual.Rectangle.StrokeThickness = player.Alive
+                ? (player.Id == _localId ? 2 : 1)
+                : 0;
 
             visual.Label.Text = $"{player.Name} {player.Hp}";
             visual.Label.Foreground = player.Alive ? Brushes.White : Brushes.LightGray;
@@ -612,6 +620,8 @@ namespace ReeldGame
                     RadiusY = 2
                 };
 
+                RenderOptions.SetBitmapScalingMode(_enemyRectangle, BitmapScalingMode.NearestNeighbor);
+
                 _enemyLabel = new TextBlock
                 {
                     Foreground = Brushes.White,
@@ -627,7 +637,9 @@ namespace ReeldGame
             Canvas.SetLeft(_enemyLabel, Math.Max(0, _enemyX - 8));
             Canvas.SetTop(_enemyLabel, Math.Max(0, _enemyY - 18));
 
-            _enemyRectangle.Fill = _victory ? Brushes.Gray : Brushes.IndianRed;
+            _enemyRectangle.Fill = _victory
+                ? Brushes.Gray
+                : (UnitTexture.GetEnemyBrush(_level.Id) ?? Brushes.IndianRed);
             _enemyRectangle.Opacity = _victory ? 0.35 : 1;
             _enemyLabel.Text = $"{_enemyName} {_enemyHp}";
         }
