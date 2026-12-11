@@ -19,13 +19,13 @@ namespace ReeldGame
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
         private const double EnemyStopDistance = 40;
-        private const int PlayerDamage = 20;
-        private const int PlayerMaxHp = 120;
 
         private sealed class BattlePlayer
         {
             public int Id { get; init; }
             public string Name { get; set; } = string.Empty;
+            public string CharacterId { get; set; } = CharacterInfo.Knight.Id;
+            public CharacterInfo Character => CharacterInfo.FindById(CharacterId);
             public double X { get; set; }
             public double Y { get; set; }
             public int Hp { get; set; }
@@ -45,14 +45,6 @@ namespace ReeldGame
             public Rectangle Rectangle { get; }
             public TextBlock Label { get; }
         }
-
-        private static readonly Brush[] PlayerBrushes =
-        {
-            Brushes.DodgerBlue,
-            Brushes.LimeGreen,
-            Brushes.Orange,
-            Brushes.MediumPurple
-        };
 
         private readonly IMultiplayerSession _session;
         private readonly LevelInfo _level;
@@ -97,12 +89,14 @@ namespace ReeldGame
             {
                 foreach (NetPlayerState player in session.GetPlayers())
                 {
+                    CharacterInfo character = CharacterInfo.FindById(player.CharacterId);
                     _players[player.Id] = new BattlePlayer
                     {
                         Id = player.Id,
                         Name = player.Name,
-                        Hp = PlayerMaxHp,
-                        MaxHp = PlayerMaxHp,
+                        CharacterId = character.Id,
+                        Hp = character.MaxHp,
+                        MaxHp = character.MaxHp,
                         Alive = true,
                         IsHost = player.IsHost
                     };
@@ -379,7 +373,7 @@ namespace ReeldGame
                 return;
             }
 
-            _enemyHp = Math.Max(0, _enemyHp - PlayerDamage);
+            _enemyHp = Math.Max(0, _enemyHp - player.Character.Damage);
             string status;
 
             if (_enemyHp == 0)
@@ -456,14 +450,16 @@ namespace ReeldGame
             {
                 if (!_players.TryGetValue(state.Id, out BattlePlayer? player))
                 {
+                    CharacterInfo character = CharacterInfo.FindById(state.CharacterId);
                     player = new BattlePlayer
                     {
                         Id = state.Id,
                         Name = state.Name,
+                        CharacterId = character.Id,
                         X = state.X,
                         Y = state.Y,
-                        Hp = state.Hp,
-                        MaxHp = state.MaxHp,
+                        Hp = state.Hp > 0 ? state.Hp : character.MaxHp,
+                        MaxHp = state.MaxHp > 0 ? state.MaxHp : character.MaxHp,
                         Alive = state.Alive,
                         IsHost = state.IsHost
                     };
@@ -478,9 +474,11 @@ namespace ReeldGame
                         player.Y = state.Y;
                     }
 
+                    CharacterInfo character = CharacterInfo.FindById(state.CharacterId);
                     player.Name = state.Name;
+                    player.CharacterId = character.Id;
                     player.Hp = state.Hp;
-                    player.MaxHp = state.MaxHp;
+                    player.MaxHp = state.MaxHp > 0 ? state.MaxHp : character.MaxHp;
                     player.Alive = state.Alive;
                 }
             }
@@ -526,14 +524,16 @@ namespace ReeldGame
                     continue;
                 }
 
+                CharacterInfo character = CharacterInfo.FindById(state.CharacterId);
                 _players[state.Id] = new BattlePlayer
                 {
                     Id = state.Id,
                     Name = state.Name,
+                    CharacterId = character.Id,
                     X = 36,
                     Y = FindFreeSpawnY(36, height / 2 - PlayerSize / 2, PlayerSize),
-                    Hp = PlayerMaxHp,
-                    MaxHp = PlayerMaxHp,
+                    Hp = character.MaxHp,
+                    MaxHp = character.MaxHp,
                     Alive = true,
                     IsHost = state.IsHost
                 };
@@ -581,8 +581,8 @@ namespace ReeldGame
             Canvas.SetLeft(visual.Label, Math.Max(0, player.X - 6));
             Canvas.SetTop(visual.Label, Math.Max(0, player.Y - 17));
 
-            Brush playerColor = PlayerBrushes[Math.Abs(player.Id) % PlayerBrushes.Length];
-            Brush playerTexture = UnitTexture.GetPlayerBrush() ?? playerColor;
+            Brush playerColor = player.Character.Brush;
+            Brush playerTexture = UnitTexture.GetPlayerBrush(player.CharacterId) ?? playerColor;
 
             visual.Rectangle.Fill = player.Alive ? playerTexture : Brushes.Gray;
             visual.Rectangle.Opacity = player.Alive ? 1 : 0.35;
@@ -648,7 +648,7 @@ namespace ReeldGame
         {
             if (_players.TryGetValue(_localId, out BattlePlayer? me))
             {
-                PlayerHpText.Text = $"Игрок: {me.Hp}/{me.MaxHp} HP";
+                PlayerHpText.Text = $"{me.Character.Name}: {me.Hp}/{me.MaxHp} HP";
             }
             else
             {
@@ -668,6 +668,7 @@ namespace ReeldGame
                 {
                     Id = p.Id,
                     Name = p.Name,
+                    CharacterId = p.CharacterId,
                     X = p.X,
                     Y = p.Y,
                     Hp = p.Hp,

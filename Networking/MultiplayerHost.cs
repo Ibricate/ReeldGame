@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using ReeldGame.Models;
 
 namespace ReeldGame.Networking
 {
@@ -45,16 +46,17 @@ namespace ReeldGame.Networking
         private readonly CancellationTokenSource _cts = new();
         private bool _started;
 
-        public MultiplayerHost(string name)
+        public MultiplayerHost(string name, CharacterInfo character)
         {
             LocalName = name;
             _players.Add(new NetPlayerState
             {
                 Id = 0,
                 Name = name,
+                CharacterId = character.Id,
                 IsHost = true,
-                MaxHp = 120,
-                Hp = 120,
+                MaxHp = character.MaxHp,
+                Hp = character.MaxHp,
                 Alive = true
             });
         }
@@ -138,6 +140,7 @@ namespace ReeldGame.Networking
                     full = _clients.Count >= MaxPlayers - 1;
                     if (!full)
                     {
+                        CharacterInfo character = CharacterInfo.FindById(hello.CharacterId);
                         playerId = _players.Count == 0 ? 1 : _players.Max(p => p.Id) + 1;
                         connection.PlayerId = playerId;
                         _clients.Add(connection);
@@ -145,9 +148,10 @@ namespace ReeldGame.Networking
                         {
                             Id = playerId,
                             Name = string.IsNullOrWhiteSpace(hello.Name) ? $"Игрок {playerId + 1}" : hello.Name.Trim(),
+                            CharacterId = character.Id,
                             IsHost = false,
-                            MaxHp = 120,
-                            Hp = 120,
+                            MaxHp = character.MaxHp,
+                            Hp = character.MaxHp,
                             Alive = true
                         });
                     }

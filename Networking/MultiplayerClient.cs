@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using ReeldGame.Models;
 
 namespace ReeldGame.Networking
 {
@@ -22,10 +23,12 @@ namespace ReeldGame.Networking
         private StreamWriter? _writer;
         private List<NetPlayerState> _players = new();
         private bool _disposed;
+        private readonly CharacterInfo _character;
 
-        public MultiplayerClient(string name)
+        public MultiplayerClient(string name, CharacterInfo character)
         {
             LocalName = name;
+            _character = character;
         }
 
         public int LocalPlayerId { get; private set; } = -1;
@@ -49,7 +52,7 @@ namespace ReeldGame.Networking
             _reader = new StreamReader(stream, new UTF8Encoding(false));
             _writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
 
-            await SendAsync(new NetMessage { Type = "hello", Name = LocalName });
+            await SendAsync(new NetMessage { Type = "hello", Name = LocalName, CharacterId = _character.Id });
             _ = ReadLoopAsync();
 
             Task completed = await Task.WhenAny(_welcome.Task, Task.Delay(TimeSpan.FromSeconds(5)));

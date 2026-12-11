@@ -19,7 +19,8 @@ namespace ReeldGame
         private const double AttackRange = 54;
         private const double EnemyStopDistance = 40;
 
-        private readonly Knight _knight;
+        private readonly CharacterInfo _character;
+        private readonly PlayerCharacter _player;
         private readonly LevelInfo _level;
         private readonly Enemy _enemy;
         private readonly HashSet<Key> _pressedKeys = new();
@@ -35,11 +36,12 @@ namespace ReeldGame
 
         private Random rnd = new Random();
 
-        public BattleWindow(Knight knight, LevelInfo level)
+        public BattleWindow(CharacterInfo character, LevelInfo level)
         {
             InitializeComponent();
 
-            _knight = knight;
+            _character = character;
+            _player = character.CreateUnit();
             _level = level;
             _enemy = new Enemy(level.EnemyName, level.EnemyMaxHp, level.EnemyDamage);
 
@@ -52,17 +54,8 @@ namespace ReeldGame
 
         private void ApplyUnitTextures()
         {
-            Brush? playerTexture = UnitTexture.GetPlayerBrush();
-            if (playerTexture is not null)
-            {
-                PlayerSquare.Fill = playerTexture;
-            }
-
-            Brush? enemyTexture = UnitTexture.GetEnemyBrush(_level.Id);
-            if (enemyTexture is not null)
-            {
-                EnemySquare.Fill = enemyTexture;
-            }
+            PlayerSquare.Fill = UnitTexture.GetPlayerBrush(_character.Id) ?? _character.Brush;
+            EnemySquare.Fill = UnitTexture.GetEnemyBrush(_level.Id) ?? Brushes.IndianRed;
 
             RenderOptions.SetBitmapScalingMode(PlayerSquare, BitmapScalingMode.NearestNeighbor);
             RenderOptions.SetBitmapScalingMode(EnemySquare, BitmapScalingMode.NearestNeighbor);
@@ -206,7 +199,7 @@ namespace ReeldGame
         // Враг не стоит на месте: он преследует героя, но останавливается на дистанции удара.
         private void UpdateEnemyMovement()
         {
-            if (!_enemy.IsAlive || !_knight.IsAlive)
+            if (!_enemy.IsAlive || !_player.IsAlive)
             {
                 return;
             }
@@ -384,10 +377,10 @@ namespace ReeldGame
                 return;
             }
 
-            _enemy.TakeDamage(_knight.LightDamage);
+            _player.BaseAttack(_enemy);
 
             int minHit = Math.Max(1, _enemy.BaseDamage / 2);
-            _knight.TakeDamage(rnd.Next(minHit, _enemy.BaseDamage + 1));
+            _player.TakeDamage(rnd.Next(minHit, _enemy.BaseDamage + 1));
             UpdateHud();
 
             if (_enemy.IsAlive)
@@ -398,7 +391,7 @@ namespace ReeldGame
             {
                 KillEnemy();
             }
-            if (!_knight.IsAlive)
+            if (!_player.IsAlive)
             {
                 KillPlayer();
             }
@@ -471,7 +464,7 @@ namespace ReeldGame
 
         private void UpdateHud()
         {
-            PlayerHpText.Text = $"Игрок: {_knight.CurrentHp}/{_knight.MaxHp} HP";
+            PlayerHpText.Text = $"{_character.Name}: {_player.CurrentHp}/{_player.MaxHp} HP";
             EnemyHpText.Text = $"{_enemy.Type}: {_enemy.CurrentHp}/{_enemy.MaxHp} HP";
         }
 

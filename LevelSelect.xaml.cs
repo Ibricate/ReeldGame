@@ -57,16 +57,16 @@ namespace ReeldGame
             LevelDescriptionText.Text = _level.Description;
             LevelEnemyText.Text =
                 $"Враг: {_level.EnemyName} ({_level.EnemyMaxHp} HP, урон {_level.EnemyDamage}, скорость {_level.EnemySpeed:0.0})";
-            SelectedCharacterText.Text = $"Выбранный герой: {GameSession.SelectedCharacter?.Type ?? "Рыцарь"}";
+            SelectedCharacterText.Text = $"Выбранный герой: {GameSession.SelectedCharacter?.Name ?? CharacterInfo.Knight.Name}";
         }
 
         private void StartBattle_Click(object sender, RoutedEventArgs e)
         {
-            Knight knight = GameSession.SelectedCharacter ?? new Knight();
-            GameSession.SelectedCharacter = knight;
+            CharacterInfo character = GameSession.SelectedCharacter ?? CharacterInfo.Knight;
+            GameSession.SelectedCharacter = character;
             GameSession.SelectedLevel = _level;
 
-            BattleWindow battleWindow = new BattleWindow(knight, _level)
+            BattleWindow battleWindow = new BattleWindow(character, _level)
             {
                 Owner = Window.GetWindow(this)
             };

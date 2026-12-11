@@ -9,7 +9,7 @@ namespace ReeldGame
     /// <summary>
     /// Загружает спрайты юнитов 16x16 из папки Resources/Units.
     /// Спрайт растягивается под размер юнита на арене.
-    /// Игрок: knight.png (запасной вариант — player.png).
+    /// Игрок: {characterId}.png (например, knight.png).
     /// Враг: enemy-{levelId}.png, затем {levelId}.png, затем enemy.png.
     /// Поддерживаются .png, .jpg, .jpeg, .bmp.
     /// </summary>
@@ -18,7 +18,7 @@ namespace ReeldGame
         private static readonly string[] Extensions = { ".png", ".jpg", ".jpeg", ".bmp" };
         private static readonly Dictionary<string, Brush?> Cache = new();
 
-        public static Brush? GetPlayerBrush() => GetBrush("knight", "player");
+        public static Brush? GetPlayerBrush(string characterId) => GetBrush(characterId);
 
         public static Brush? GetEnemyBrush(string levelId)
         {

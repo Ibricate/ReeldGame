@@ -14,12 +14,40 @@
 
         <TextBlock Text="Выбор персонажа" FontSize="24" FontWeight="Bold" Foreground="White"/>
 
-        <StackPanel Grid.Row="1" VerticalAlignment="Center">
-            <TextBlock Text="Рыцарь" FontSize="20" FontWeight="Bold" Foreground="White"/>
-            <TextBlock Text="HP: 120" FontSize="15" Foreground="#FFFF9999" Margin="0,6,0,0"/>
-            <TextBlock Text="Урон: 20 (тяжёлая атака: 40)" FontSize="15" Foreground="#FFFFD27A" Margin="0,4,0,0"/>
-            <TextBlock Text="Броня: 15" FontSize="15" Foreground="#FF9CD8FF" Margin="0,4,0,0"/>
-        </StackPanel>
+        <Grid Grid.Row="1" Margin="0,12,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <ListBox x:Name="CharacterList" Grid.Column="0" Margin="0,0,16,0"
+                     Background="#FF24382C" Foreground="White" BorderBrush="#FF4FA3FF"
+                     SelectionChanged="CharacterList_SelectionChanged">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Margin="0,4">
+                            <Rectangle Width="18" Height="18" RadiusX="3" RadiusY="3"
+                                       Fill="{Binding Brush}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="Bold"
+                                       Margin="8,0,0,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding StatsText}" FontSize="12" Opacity="0.75"
+                                       Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                <Rectangle x:Name="CharacterColor" Width="72" Height="72"
+                           HorizontalAlignment="Left" RadiusX="6" RadiusY="6"/>
+                <TextBlock x:Name="CharacterNameText" FontSize="22" FontWeight="Bold"
+                           Foreground="White" Margin="0,12,0,0"/>
+                <TextBlock x:Name="CharacterDescriptionText" FontSize="14" Foreground="#FFD0D8D2"
+                           Margin="0,6,0,0" TextWrapping="Wrap"/>
+                <TextBlock x:Name="CharacterStatsText" FontSize="15" Foreground="#FFFFD27A"
+                           Margin="0,10,0,0"/>
+            </StackPanel>
+        </Grid>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="Назад" Width="100" Height="32" FontSize="20" Margin="0,0,8,0" Click="Back_Click"/>

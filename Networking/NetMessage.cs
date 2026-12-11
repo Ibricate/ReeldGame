@@ -7,6 +7,7 @@ namespace ReeldGame.Networking
     {
         public int Id { get; set; }
         public string Name { get; set; } = string.Empty;
+        public string CharacterId { get; set; } = "knight";
         public double X { get; set; }
         public double Y { get; set; }
         public int Hp { get; set; } = 120;
@@ -21,6 +22,7 @@ namespace ReeldGame.Networking
     {
         public string Type { get; set; } = string.Empty;
         public string? Name { get; set; }
+        public string? CharacterId { get; set; }
         public string? Text { get; set; }
         public int PlayerId { get; set; }
         public List<NetPlayerState>? Players { get; set; }

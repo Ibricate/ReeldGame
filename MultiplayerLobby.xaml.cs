@@ -53,12 +53,13 @@ namespace ReeldGame
 
             foreach (NetPlayerState player in players.OrderBy(p => p.Id))
             {
+                CharacterInfo character = CharacterInfo.FindById(player.CharacterId);
                 string hostMark = player.IsHost ? " — хост" : string.Empty;
                 string selfMark = player.Id == _session.LocalPlayerId ? " (вы)" : string.Empty;
 
                 PlayersPanel.Children.Add(new TextBlock
                 {
-                    Text = $"{player.Id + 1}. {player.Name}{hostMark}{selfMark}",
+                    Text = $"{player.Id + 1}. {player.Name} — {character.Name}{hostMark}{selfMark}",
                     Foreground = Brushes.White,
                     FontSize = 16,
                     Margin = new Thickness(0, 4, 0, 0)
