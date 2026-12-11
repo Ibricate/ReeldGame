@@ -780,7 +780,8 @@ namespace ReeldGame
         private void BuildObstacles()
         {
             _obstacleRects.Clear();
-            Brush fill = ObstacleBrushFor(_level.Id);
+            Brush? texture = ObstacleTexture.GetTiledBrush(_level.Id);
+            Brush fallbackFill = ObstacleBrushFor(_level.Id);
 
             foreach (ObstacleInfo info in _level.Obstacles)
             {
@@ -801,11 +802,13 @@ namespace ReeldGame
                 {
                     Width = rect.Width,
                     Height = rect.Height,
-                    Fill = fill,
+                    Fill = texture ?? fallbackFill,
                     RadiusX = 3,
                     RadiusY = 3,
                     IsHitTestVisible = false
                 };
+
+                RenderOptions.SetBitmapScalingMode(shape, BitmapScalingMode.NearestNeighbor);
 
                 Canvas.SetLeft(shape, rect.X);
                 Canvas.SetTop(shape, rect.Y);
