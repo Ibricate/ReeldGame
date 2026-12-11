@@ -13,7 +13,9 @@ namespace ReeldGame.Models
         public int EnemyDamage { get; init; } = 20;
         public double EnemySpeed { get; init; } = 2.0;
 
-        // Все уровни игры — вот сюда добавляешь новые.
+        public IReadOnlyList<ObstacleInfo> Obstacles { get; init; } = new List<ObstacleInfo>();
+
+        // Все уровни игры
         public static IReadOnlyList<LevelInfo> All { get; } = new List<LevelInfo>
         {
             ForestAmbush,
@@ -29,7 +31,15 @@ namespace ReeldGame.Models
             EnemyName = "Гоблин-разведчик",
             EnemyMaxHp = 180,
             EnemyDamage = 20,
-            EnemySpeed = 2.0
+            EnemySpeed = 2.0,
+            Obstacles = new List<ObstacleInfo>
+            {
+                new() { X = 0.30, Y = 0.08, Width = 0.06, Height = 0.34 },
+
+                new() { X = 0.52, Y = 0.56, Width = 0.26, Height = 0.06 },
+
+                new() { X = 0.70, Y = 0.78, Width = 0.16, Height = 0.05 }
+            }
         };
 
         public static LevelInfo StoneCave => new()
@@ -40,7 +50,15 @@ namespace ReeldGame.Models
             EnemyName = "Пещерный тролль",
             EnemyMaxHp = 260,
             EnemyDamage = 25,
-            EnemySpeed = 1.6
+            EnemySpeed = 1.6,
+            Obstacles = new List<ObstacleInfo>
+            {
+                new() { X = 0.24, Y = 0.58, Width = 0.10, Height = 0.30 },
+
+                new() { X = 0.46, Y = 0.10, Width = 0.09, Height = 0.28 },
+
+                new() { X = 0.66, Y = 0.62, Width = 0.13, Height = 0.22 }
+            }
         };
 
         public static LevelInfo RuinedCastle => new()
@@ -51,7 +69,15 @@ namespace ReeldGame.Models
             EnemyName = "Страж замка",
             EnemyMaxHp = 340,
             EnemyDamage = 30,
-            EnemySpeed = 2.4
+            EnemySpeed = 2.4,
+            Obstacles = new List<ObstacleInfo>
+            {
+                new() { X = 0.34, Y = 0.00, Width = 0.06, Height = 0.40 },
+                new() { X = 0.34, Y = 0.58, Width = 0.06, Height = 0.42 },
+
+                new() { X = 0.58, Y = 0.24, Width = 0.22, Height = 0.06 },
+                new() { X = 0.58, Y = 0.68, Width = 0.22, Height = 0.06 }
+            }
         };
 
         public static LevelInfo? FindById(string? id)

@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using ReeldGame.Models;
 
@@ -22,6 +23,7 @@ namespace ReeldGame
         private readonly LevelInfo _level;
         private readonly Enemy _enemy;
         private readonly HashSet<Key> _pressedKeys = new();
+        private readonly List<Rect> _obstacleRects = new();
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
         private double _playerX;
@@ -49,14 +51,16 @@ namespace ReeldGame
 
         private async void BattleWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            BuildObstacles();
+
             double width = Arena.ActualWidth;
             double height = Arena.ActualHeight;
 
             // Персонаж "выходит" слева.
             _playerX = -PlayerSize;
-            _playerY = height / 2 - PlayerSize / 2;
+            _playerY = FindFreeSpawnY(60, height / 2 - PlayerSize / 2, PlayerSize);
             _enemyX = Math.Max(100, width - 130);
-            _enemyY = height / 2 - EnemySize / 2;
+            _enemyY = FindFreeSpawnY(_enemyX, height / 2 - EnemySize / 2, EnemySize);
 
             UpdatePositions();
             StatusText.Text = "Герой выходит...";
@@ -127,10 +131,7 @@ namespace ReeldGame
                 dy *= 0.707;
             }
 
-            _playerX += dx;
-            _playerY += dy;
-            ClampPlayer();
-            UpdatePositions();
+            TryMovePlayer(dx, dy);
         }
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
@@ -183,6 +184,7 @@ namespace ReeldGame
             _playerY = Math.Clamp(_playerY, 0, Math.Max(0, Arena.ActualHeight - PlayerSize));
         }
 
+        // Враг не стоит на месте: он преследует героя, но останавливается на дистанции удара.
         private void UpdateEnemyMovement()
         {
             if (!_enemy.IsAlive || !_knight.IsAlive)
@@ -200,10 +202,138 @@ namespace ReeldGame
             }
 
             double step = Math.Min(_level.EnemySpeed, distance - EnemyStopDistance);
-            _enemyX += dx / distance * step;
-            _enemyY += dy / distance * step;
+            TryMoveEnemy(dx / distance * step, dy / distance * step);
+        }
+
+        private void TryMovePlayer(double dx, double dy)
+        {
+            double maxX = Math.Max(0, Arena.ActualWidth - PlayerSize);
+            double maxY = Math.Max(0, Arena.ActualHeight - PlayerSize);
+
+            double nextX = Math.Clamp(_playerX + dx, 0, maxX);
+            if (!IsBlocked(nextX, _playerY, PlayerSize, PlayerSize))
+            {
+                _playerX = nextX;
+            }
+
+            double nextY = Math.Clamp(_playerY + dy, 0, maxY);
+            if (!IsBlocked(_playerX, nextY, PlayerSize, PlayerSize))
+            {
+                _playerY = nextY;
+            }
+
+            ClampPlayer();
+            UpdatePositions();
+        }
+
+        private void TryMoveEnemy(double dx, double dy)
+        {
+            double maxX = Math.Max(0, Arena.ActualWidth - EnemySize);
+            double maxY = Math.Max(0, Arena.ActualHeight - EnemySize);
+
+            double nextX = Math.Clamp(_enemyX + dx, 0, maxX);
+            if (!IsBlocked(nextX, _enemyY, EnemySize, EnemySize))
+            {
+                _enemyX = nextX;
+            }
+
+            double nextY = Math.Clamp(_enemyY + dy, 0, maxY);
+            if (!IsBlocked(_enemyX, nextY, EnemySize, EnemySize))
+            {
+                _enemyY = nextY;
+            }
+
             ClampEnemy();
             UpdatePositions();
+        }
+
+        private void BuildObstacles()
+        {
+            _obstacleRects.Clear();
+            Brush fill = ObstacleBrushFor(_level.Id);
+
+            foreach (ObstacleInfo info in _level.Obstacles)
+            {
+                var rect = new Rect(
+                    info.X * Arena.ActualWidth,
+                    info.Y * Arena.ActualHeight,
+                    info.Width * Arena.ActualWidth,
+                    info.Height * Arena.ActualHeight);
+
+                if (rect.Width <= 0 || rect.Height <= 0)
+                {
+                    continue;
+                }
+
+                _obstacleRects.Add(rect);
+
+                var shape = new Rectangle
+                {
+                    Width = rect.Width,
+                    Height = rect.Height,
+                    Fill = fill,
+                    RadiusX = 3,
+                    RadiusY = 3,
+                    IsHitTestVisible = false
+                };
+
+                Canvas.SetLeft(shape, rect.X);
+                Canvas.SetTop(shape, rect.Y);
+                Arena.Children.Insert(0, shape);
+            }
+        }
+
+        private static Brush ObstacleBrushFor(string levelId)
+        {
+            return levelId switch
+            {
+                "stone-cave" => new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x75)),
+                "ruined-castle" => new SolidColorBrush(Color.FromRgb(0x7A, 0x76, 0x88)),
+                _ => new SolidColorBrush(Color.FromRgb(0x5A, 0x4A, 0x3A))
+            };
+        }
+
+        private bool IsBlocked(double x, double y, double width, double height)
+        {
+            var box = new Rect(x, y, width, height);
+
+            foreach (Rect obstacle in _obstacleRects)
+            {
+                if (box.IntersectsWith(obstacle))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private double FindFreeSpawnY(double x, double startY, double size)
+        {
+            double maxY = Math.Max(0, Arena.ActualHeight - size);
+            double y = Math.Clamp(startY, 0, maxY);
+
+            if (!IsBlocked(x, y, size, size))
+            {
+                return y;
+            }
+
+            for (double offset = 8; offset <= Arena.ActualHeight; offset += 8)
+            {
+                double up = y - offset;
+                if (up >= 0 && !IsBlocked(x, up, size, size))
+                {
+                    return up;
+                }
+
+                double down = y + offset;
+                if (down <= maxY && !IsBlocked(x, down, size, size))
+                {
+                    return down;
+                }
+            }
+
+            return y;
         }
 
         private void ClampEnemy()
@@ -310,17 +440,11 @@ namespace ReeldGame
 
             if (length <= step)
             {
-                _playerX = targetX;
-                _playerY = targetY;
-            }
-            else
-            {
-                _playerX += dx / length * step;
-                _playerY += dy / length * step;
+                TryMovePlayer(dx, dy);
+                return;
             }
 
-            ClampPlayer();
-            UpdatePositions();
+            TryMovePlayer(dx / length * step, dy / length * step);
         }
 
         private void UpdateHud()
