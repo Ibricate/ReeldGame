@@ -39,7 +39,7 @@ namespace ReeldGame
             {
                 foreach (string extension in Extensions)
                 {
-                    Brush? levelBrush = TryLoad($"pack://application:,,,/Resources/{name}{extension}");
+                    Brush? levelBrush = TryLoad($"pack://application:,,,/Resources/Obstacles/{name}{extension}");
                     if (levelBrush is not null)
                     {
                         return levelBrush;
@@ -49,7 +49,7 @@ namespace ReeldGame
 
             foreach (string extension in Extensions)
             {
-                Brush? defaultBrush = TryLoad($"pack://application:,,,/Resources/obstacle{extension}");
+                Brush? defaultBrush = TryLoad($"pack://application:,,,/Resources/Obstacles/obstacle{extension}");
                 if (defaultBrush is not null)
                 {
                     return defaultBrush;
