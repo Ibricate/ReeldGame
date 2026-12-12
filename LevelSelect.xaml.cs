@@ -64,14 +64,30 @@ namespace ReeldGame
         {
             CharacterInfo character = GameSession.SelectedCharacter ?? CharacterInfo.Knight;
             GameSession.SelectedCharacter = character;
-            GameSession.SelectedLevel = _level;
 
-            BattleWindow battleWindow = new BattleWindow(character, _level)
+            LevelInfo level = _level;
+
+            while (true)
             {
-                Owner = Window.GetWindow(this)
-            };
+                GameSession.SelectedLevel = level;
+                _level = level;
 
-            battleWindow.ShowDialog();
+                BattleWindow battleWindow = new BattleWindow(character, level)
+                {
+                    Owner = Window.GetWindow(this)
+                };
+
+                battleWindow.ShowDialog();
+
+                LevelInfo? nextLevel = battleWindow.NextLevel;
+                if (nextLevel is null)
+                {
+                    break;
+                }
+
+                level = nextLevel;
+                LevelList.SelectedItem = nextLevel;
+            }
         }
 
         private void Back_Click(object sender, RoutedEventArgs e)

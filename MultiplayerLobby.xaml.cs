@@ -14,6 +14,7 @@ namespace ReeldGame
         private LevelInfo _level;
         private MultiplayerBattleWindow? _battleWindow;
         private bool _leaving;
+        private bool _pendingStart;
 
         public MultiplayerLobby(IMultiplayerSession session, LevelInfo level)
         {
@@ -67,7 +68,7 @@ namespace ReeldGame
             }
 
             CountText.Text = $"Игроки: {players.Count} / {MultiplayerHost.MaxPlayers}";
-            StartButton.IsEnabled = _session.IsHost && _battleWindow is null;
+            StartButton.IsEnabled = _session.IsHost && _battleWindow is null && !_pendingStart;
             StatusText.Text = players.Count == 1 && _session.IsHost
                 ? "Подключите других игроков по IP и нажмите «Начать игру»."
                 : string.Empty;
@@ -75,14 +76,21 @@ namespace ReeldGame
 
         private async void Start_Click(object sender, RoutedEventArgs e)
         {
-            if (!_session.IsHost || _battleWindow is not null)
+            if (!_session.IsHost || _battleWindow is not null || _pendingStart)
             {
                 return;
             }
 
+            _pendingStart = true;
             StartButton.IsEnabled = false;
 
-            await _session.SendAsync(new NetMessage
+            await _session.SendAsync(CreateStartMessage());
+            OpenBattleWindow();
+        }
+
+        private NetMessage CreateStartMessage()
+        {
+            return new NetMessage
             {
                 Type = "start",
                 LevelId = _level.Id,
@@ -90,9 +98,25 @@ namespace ReeldGame
                 EnemyMaxHp = _level.EnemyMaxHp,
                 EnemyDamage = _level.EnemyDamage,
                 EnemySpeed = _level.EnemySpeed
-            });
+            };
+        }
 
-            OpenBattleWindow();
+        private async Task AdvanceToNextLevelAsync(LevelInfo nextLevel)
+        {
+            _pendingStart = true;
+            _level = nextLevel;
+            GameSession.SelectedLevel = nextLevel;
+            LevelText.Text = $"Уровень: {_level.Name}";
+            StartButton.IsEnabled = false;
+
+            await _session.SendAsync(CreateStartMessage());
+
+            if (_leaving)
+            {
+                return;
+            }
+
+            _ = Dispatcher.BeginInvoke(new Action(OpenBattleWindow));
         }
 
         private void OnMessageReceived(NetMessage message)
@@ -102,22 +126,34 @@ namespace ReeldGame
                 case "start":
                     Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        if (!_leaving)
+                        if (_leaving)
                         {
-                            LevelInfo? synced = LevelInfo.FindById(message.LevelId);
-                            if (synced is not null)
-                            {
-                                _level = synced;
-                                LevelText.Text = $"Уровень: {_level.Name}";
-                            }
-
-                            OpenBattleWindow();
+                            return;
                         }
+
+                        LevelInfo? synced = LevelInfo.FindById(message.LevelId);
+                        if (synced is not null)
+                        {
+                            _level = synced;
+                            GameSession.SelectedLevel = synced;
+                            LevelText.Text = $"Уровень: {_level.Name}";
+                        }
+
+                        if (_battleWindow is not null)
+                        {
+                            _pendingStart = true;
+                            return;
+                        }
+
+                        OpenBattleWindow();
                     }));
                     break;
 
                 case "return":
-                    Dispatcher.BeginInvoke(new Action(() => _battleWindow?.Close()));
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        _pendingStart = false;
+                    }));
                     break;
             }
         }
@@ -128,6 +164,9 @@ namespace ReeldGame
             {
                 return;
             }
+
+            _pendingStart = false;
+            StartButton.IsEnabled = false;
 
             var battleWindow = new MultiplayerBattleWindow(_session, _level);
             _battleWindow = battleWindow;
@@ -146,11 +185,25 @@ namespace ReeldGame
                     return;
                 }
 
-                StartButton.IsEnabled = _session.IsHost;
+                LevelInfo? nextLevel = battleWindow.NextLevel;
 
                 if (_session.IsHost)
                 {
+                    if (nextLevel is not null)
+                    {
+                        _ = AdvanceToNextLevelAsync(nextLevel);
+                        return;
+                    }
+
+                    StartButton.IsEnabled = true;
                     _ = _session.SendAsync(new NetMessage { Type = "return" });
+                    return;
+                }
+
+                if (_pendingStart)
+                {
+                    _pendingStart = false;
+                    Dispatcher.BeginInvoke(new Action(OpenBattleWindow));
                 }
             };
 

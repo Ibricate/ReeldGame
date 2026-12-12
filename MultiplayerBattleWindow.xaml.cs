@@ -68,8 +68,14 @@ namespace ReeldGame
         private bool _victory;
         private bool _defeat;
         private bool _closing;
+        private bool _victoryDialogShown;
+        private bool _pendingStartFromHost;
+        private bool _closeRequested;
+        private VictoryWindow? _victoryDialog;
         private int _tick;
         private DateTime _lastMoveSent = DateTime.MinValue;
+
+        public LevelInfo? NextLevel { get; private set; }
 
         public MultiplayerBattleWindow(IMultiplayerSession session, LevelInfo level)
         {
@@ -322,6 +328,13 @@ namespace ReeldGame
                 return;
             }
 
+            if (message.Type == "start")
+            {
+                _pendingStartFromHost = true;
+                RequestCloseFromPopup();
+                return;
+            }
+
             switch (message.Type)
             {
                 case "state":
@@ -329,7 +342,8 @@ namespace ReeldGame
                     break;
 
                 case "return":
-                    Close();
+                    _closeRequested = true;
+                    RequestCloseFromPopup();
                     break;
             }
         }
@@ -406,6 +420,11 @@ namespace ReeldGame
             EnsureEnemyVisual();
             UpdateHud();
             BroadcastState(status);
+
+            if (_victory)
+            {
+                QueueVictoryDialog();
+            }
         }
 
         private void ApplyState(NetMessage message)
@@ -495,10 +514,72 @@ namespace ReeldGame
             if (_victory)
             {
                 StatusText.Text = $"Победа! {_enemyName} убит.";
+                QueueVictoryDialog();
             }
             else if (_defeat)
             {
                 StatusText.Text = "Все игроки погибли. Поражение.";
+            }
+        }
+
+        private void QueueVictoryDialog()
+        {
+            if (_victoryDialogShown)
+            {
+                return;
+            }
+
+            _victoryDialogShown = true;
+            Dispatcher.BeginInvoke(new Action(ShowVictoryDialog));
+        }
+
+        private void ShowVictoryDialog()
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            LevelInfo? nextLevel = LevelInfo.FindNext(_level);
+            _victoryDialog = new VictoryWindow(_level, nextLevel)
+            {
+                Owner = this
+            };
+
+            bool? result = _victoryDialog.ShowDialog();
+            _victoryDialog = null;
+
+            if (_closing)
+            {
+                return;
+            }
+
+            if (_closeRequested)
+            {
+                Close();
+                return;
+            }
+
+            if (result == true || _pendingStartFromHost)
+            {
+                if (_isHost && result == true)
+                {
+                    NextLevel = nextLevel;
+                }
+
+                Close();
+            }
+        }
+
+        private void RequestCloseFromPopup()
+        {
+            if (_victoryDialog is not null)
+            {
+                _victoryDialog.Close();
+            }
+            else
+            {
+                Close();
             }
         }
 

@@ -36,6 +36,8 @@ namespace ReeldGame
 
         private Random rnd = new Random();
 
+        public LevelInfo? NextLevel { get; private set; }
+
         public BattleWindow(CharacterInfo character, LevelInfo level)
         {
             InitializeComponent();
@@ -404,6 +406,23 @@ namespace ReeldGame
             EnemySquare.Fill = Brushes.Gray;
             EnemySquare.Opacity = 0.35;
             StatusText.Text = $"Победа! {_enemy.Type} убит";
+
+            ShowVictoryDialog();
+        }
+
+        private void ShowVictoryDialog()
+        {
+            LevelInfo? nextLevel = LevelInfo.FindNext(_level);
+            var dialog = new VictoryWindow(_level, nextLevel)
+            {
+                Owner = this
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                NextLevel = nextLevel;
+                Close();
+            }
         }
 
         private void KillPlayer()

@@ -97,5 +97,18 @@ namespace ReeldGame.Models
 
             return null;
         }
+
+        public static LevelInfo? FindNext(LevelInfo level)
+        {
+            for (int i = 0; i < All.Count; i++)
+            {
+                if (string.Equals(All[i].Id, level.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i + 1 < All.Count ? All[i + 1] : null;
+                }
+            }
+
+            return null;
+        }
     }
 }
