@@ -29,7 +29,7 @@ namespace ReeldGame
             Unloaded += OnUnloaded;
 
             RoleText.Text = session.IsHost
-                ? $"Вы — хост. Порт {MultiplayerHost.Port}. Ожидание игроков (до {MultiplayerHost.MaxPlayers})."
+                ? $"Вы — хост. IP {string.Join(", ", MultiplayerHost._localAddresses?.Select(a => a.ToString()) ?? Enumerable.Empty<string>())} Порт {MultiplayerHost.Port}. Ожидание игроков (до {MultiplayerHost.MaxPlayers})."
                 : "Вы подключены к хосту. Ожидание начала игры.";
             LevelText.Text = $"Уровень: {_level.Name}";
 

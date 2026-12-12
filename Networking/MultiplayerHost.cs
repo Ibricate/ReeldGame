@@ -15,7 +15,9 @@ namespace ReeldGame.Networking
     {
         public const int Port = 14242;
         public const int MaxPlayers = 4;
-
+        public static IPAddress[] _localAddresses = Dns.GetHostAddresses(Dns.GetHostName())
+            .Where(address => address.AddressFamily == AddressFamily.InterNetwork)
+            .ToArray();
         private sealed class ClientConnection
         {
             public TcpClient Tcp { get; init; } = null!;
