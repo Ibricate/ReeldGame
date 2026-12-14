@@ -20,6 +20,8 @@ namespace ReeldGame
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
         private const double EnemyStopDistance = 40;
+        private const int EnemyAttackCooldownMs = 800;
+        private const int PlayerAttackCooldownMs = 500;
 
         private sealed class BattlePlayer
         {
@@ -33,6 +35,7 @@ namespace ReeldGame
             public int MaxHp { get; set; }
             public bool Alive { get; set; } = true;
             public bool IsHost { get; init; }
+            public DateTime LastAttackAt { get; set; } = DateTime.MinValue;
         }
 
         private sealed class PlayerVisual
@@ -91,6 +94,8 @@ namespace ReeldGame
         private VictoryWindow? _victoryDialog;
         private int _tick;
         private DateTime _lastMoveSent = DateTime.MinValue;
+        private DateTime _lastEnemyAttackAt = DateTime.MinValue;
+        private DateTime _lastLocalAttackAt = DateTime.MinValue;
 
         public LevelInfo? NextLevel { get; private set; }
 
@@ -190,6 +195,7 @@ namespace ReeldGame
             if (_isHost)
             {
                 UpdateEnemyMovement();
+                TryEnemyAttackHost();
             }
 
             if (_isHost && _tick % 3 == 0)
@@ -300,8 +306,15 @@ namespace ReeldGame
                 return;
             }
 
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastLocalAttackAt).TotalMilliseconds < PlayerAttackCooldownMs)
+            {
+                return;
+            }
+
             if (_isHost)
             {
+                _lastLocalAttackAt = now;
                 ProcessAttack(_localId);
                 return;
             }
@@ -312,6 +325,7 @@ namespace ReeldGame
                 return;
             }
 
+            _lastLocalAttackAt = now;
             StatusText.Text = "Удар...";
             _ = _session.SendAsync(new NetMessage
             {
@@ -404,6 +418,12 @@ namespace ReeldGame
                 return;
             }
 
+            DateTime now = DateTime.UtcNow;
+            if ((now - player.LastAttackAt).TotalMilliseconds < PlayerAttackCooldownMs)
+            {
+                return;
+            }
+
             if (DistanceToEnemy(player.X, player.Y) > AttackRange)
             {
                 if (playerId == _localId)
@@ -414,6 +434,7 @@ namespace ReeldGame
                 return;
             }
 
+            player.LastAttackAt = now;
             _enemyHp = Math.Max(0, _enemyHp - player.Character.Damage);
             string status;
 
@@ -424,22 +445,7 @@ namespace ReeldGame
             }
             else
             {
-                int minHit = Math.Max(1, _enemyDamage / 2);
-                int retaliation = Random.Shared.Next(minHit, _enemyDamage + 1);
-                player.Hp = Math.Max(0, player.Hp - retaliation);
-
-                if (player.Hp == 0)
-                {
-                    player.Alive = false;
-                }
-
-                status = $"Удар! У врага {_enemyHp} HP. Враг ответил: -{retaliation} HP.";
-
-                if (_players.Values.All(p => !p.Alive))
-                {
-                    _defeat = true;
-                    status = "Все игроки погибли. Поражение.";
-                }
+                status = $"Удар! У врага {_enemyHp} HP.";
             }
 
             StatusText.Text = status;
@@ -452,6 +458,68 @@ namespace ReeldGame
             {
                 QueueVictoryDialog();
             }
+        }
+
+        private void TryEnemyAttackHost()
+        {
+            if (!_isHost || _victory || _defeat || _enemyHp <= 0)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastEnemyAttackAt).TotalMilliseconds < EnemyAttackCooldownMs)
+            {
+                return;
+            }
+
+            BattlePlayer? target = null;
+            double bestDistance = double.MaxValue;
+
+            foreach (BattlePlayer player in _players.Values)
+            {
+                if (!player.Alive)
+                {
+                    continue;
+                }
+
+                double distance = DistanceToEnemy(player.X, player.Y);
+                if (distance <= AttackRange && distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    target = player;
+                }
+            }
+
+            if (target is null)
+            {
+                return;
+            }
+
+            _lastEnemyAttackAt = now;
+
+            int minHit = Math.Max(1, _enemyDamage / 2);
+            int damage = Random.Shared.Next(minHit, _enemyDamage + 1);
+            target.Hp = Math.Max(0, target.Hp - damage);
+
+            if (target.Hp == 0)
+            {
+                target.Alive = false;
+            }
+
+            string status = $"{_enemyName} ударил {target.Name}: -{damage} HP.";
+
+            if (_players.Values.All(p => !p.Alive))
+            {
+                _defeat = true;
+                status = "Все игроки погибли. Поражение.";
+            }
+
+            StatusText.Text = status;
+            UpdatePlayerVisual(target);
+            EnsureEnemyVisual();
+            UpdateHud();
+            BroadcastState(status);
         }
 
         private void ApplyState(NetMessage message)

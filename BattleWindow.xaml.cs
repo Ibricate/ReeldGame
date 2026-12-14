@@ -19,6 +19,8 @@ namespace ReeldGame
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
         private const double EnemyStopDistance = 40;
+        private const int EnemyAttackCooldownMs = 800;
+        private const int PlayerAttackCooldownMs = 500;
 
         private sealed class HealthPickup
         {
@@ -48,7 +50,8 @@ namespace ReeldGame
         private double _enemyY;
         private bool _victory;
         private bool _defeat;
-        private bool _autoFighting;
+        private DateTime _lastEnemyAttackAt = DateTime.MinValue;
+        private DateTime _lastPlayerAttackAt = DateTime.MinValue;
 
         private Random rnd = new Random();
 
@@ -125,11 +128,8 @@ namespace ReeldGame
             }
 
             UpdateEnemyMovement();
+            TryEnemyAttack();
 
-            if (_autoFighting)
-            {
-                return;
-            }
 
             double dx = 0;
             double dy = 0;
@@ -471,16 +471,20 @@ namespace ReeldGame
                 return;
             }
 
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastPlayerAttackAt).TotalMilliseconds < PlayerAttackCooldownMs)
+            {
+                return;
+            }
+
             if (DistanceToEnemy() > AttackRange)
             {
                 StatusText.Text = "Слишком далеко — подойдите к врагу";
                 return;
             }
 
+            _lastPlayerAttackAt = now;
             _player.BaseAttack(_enemy);
-
-            int minHit = Math.Max(1, _enemy.BaseDamage / 2);
-            _player.TakeDamage(rnd.Next(minHit, _enemy.BaseDamage + 1));
             UpdateHud();
 
             if (!_enemy.IsAlive)
@@ -489,13 +493,41 @@ namespace ReeldGame
                 return;
             }
 
+            StatusText.Text = $"Удар! У врага осталось {_enemy.CurrentHp} HP";
+        }
+
+        private void TryEnemyAttack()
+        {
+            if (_victory || _defeat || !_enemy.IsAlive || !_player.IsAlive)
+            {
+                return;
+            }
+
+            if (DistanceToEnemy() > AttackRange)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastEnemyAttackAt).TotalMilliseconds < EnemyAttackCooldownMs)
+            {
+                return;
+            }
+
+            _lastEnemyAttackAt = now;
+
+            int minHit = Math.Max(1, _enemy.BaseDamage / 2);
+            int damage = rnd.Next(minHit, _enemy.BaseDamage + 1);
+            _player.TakeDamage(damage);
+            UpdateHud();
+
             if (!_player.IsAlive)
             {
                 KillPlayer();
                 return;
             }
 
-            StatusText.Text = $"Удар! У врага осталось {_enemy.CurrentHp} HP";
+            StatusText.Text = $"{_enemy.Type} ударил вас: -{damage} HP";
         }
 
         private void KillEnemy()
@@ -533,34 +565,6 @@ namespace ReeldGame
             StatusText.Text = $"Вы проиграли! {_enemy.Type} вас убил";
         }
 
-        private async void AutoFight_Click(object sender, RoutedEventArgs e)
-        {
-            if (_victory || _defeat || _autoFighting || !_player.IsAlive)
-            {
-                return;
-            }
-
-            _autoFighting = true;
-            _pressedKeys.Clear();
-            Arena.Focus();
-
-            StatusText.Text = "Авто-бой: герой идёт к врагу...";
-
-            while (!_victory && !_defeat && _player.IsAlive && DistanceToEnemy() > AttackRange - 6)
-            {
-                MovePlayerTowardsEnemy(3.5);
-                await Task.Delay(16);
-            }
-
-            while (!_victory && !_defeat && _enemy.IsAlive && _player.IsAlive)
-            {
-                TryAttack();
-                await Task.Delay(350);
-            }
-
-            _autoFighting = false;
-            Arena.Focus();
-        }
 
         private void MovePlayerTowardsEnemy(double step)
         {
