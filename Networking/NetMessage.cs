@@ -18,6 +18,14 @@ namespace ReeldGame.Networking
         public NetPlayerState Clone() => (NetPlayerState)MemberwiseClone();
     }
 
+    public sealed class NetPickupState
+    {
+        public int Id { get; set; }
+        public double X { get; set; }
+        public double Y { get; set; }
+        public bool Active { get; set; } = true;
+    }
+
     public sealed class NetMessage
     {
         public string Type { get; set; } = string.Empty;
@@ -36,6 +44,7 @@ namespace ReeldGame.Networking
         public int EnemyDamage { get; set; }
         public double EnemySpeed { get; set; }
         public string? LevelId { get; set; }
+        public List<NetPickupState>? Pickups { get; set; }
         public bool Victory { get; set; }
         public bool Defeat { get; set; }
     }

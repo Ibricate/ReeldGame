@@ -41,6 +41,16 @@ namespace ReeldGame.Models
             IsAlive = true;
         }
 
+        public void Heal(int value)
+        {
+            if (!IsAlive || value <= 0)
+            {
+                return;
+            }
+
+            CurrentHp = Math.Min(MaxHp, CurrentHp + value);
+        }
+
         public void SetHealth(int value)
         {
             CurrentHp = Math.Clamp(value, 0, MaxHp);

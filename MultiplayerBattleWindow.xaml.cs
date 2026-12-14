@@ -16,6 +16,7 @@ namespace ReeldGame
     {
         private const double PlayerSize = 32;
         private const double EnemySize = 32;
+        private const double PickupSize = 12;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
         private const double EnemyStopDistance = 40;
@@ -46,12 +47,28 @@ namespace ReeldGame
             public TextBlock Label { get; }
         }
 
+        private sealed class HealthPickup
+        {
+            public HealthPickup(int id, Rectangle shape, Rect rect)
+            {
+                Id = id;
+                Shape = shape;
+                Rect = rect;
+            }
+
+            public int Id { get; }
+            public Rectangle Shape { get; }
+            public Rect Rect { get; }
+            public bool Active { get; set; } = true;
+        }
+
         private readonly IMultiplayerSession _session;
         private readonly LevelInfo _level;
         private readonly bool _isHost;
         private readonly int _localId;
         private readonly Dictionary<int, BattlePlayer> _players = new();
         private readonly Dictionary<int, PlayerVisual> _visuals = new();
+        private readonly Dictionary<int, HealthPickup> _healthPickups = new();
         private readonly HashSet<Key> _pressedKeys = new();
         private readonly List<Rect> _obstacleRects = new();
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
@@ -129,6 +146,7 @@ namespace ReeldGame
                 _enemyY = FindFreeSpawnY(_enemyX, height / 2 - EnemySize / 2, EnemySize);
 
                 AssignSpawnPositions(width, height);
+                BuildHealthPickups();
                 EnsureEnemyVisual();
                 SyncAllVisuals();
                 UpdateHud();
@@ -218,7 +236,11 @@ namespace ReeldGame
 
             TryMovePlayer(me, dx, dy);
 
-            if (!_isHost && (DateTime.UtcNow - _lastMoveSent).TotalMilliseconds >= 40)
+            if (_isHost)
+            {
+                TryCollectHealthPickupsHost(me);
+            }
+            else if ((DateTime.UtcNow - _lastMoveSent).TotalMilliseconds >= 40)
             {
                 _lastMoveSent = DateTime.UtcNow;
                 _ = _session.SendAsync(new NetMessage
@@ -363,6 +385,11 @@ namespace ReeldGame
             player.X = ClampX(message.X);
             player.Y = ClampY(message.Y);
             UpdatePlayerVisual(player);
+
+            if (_isHost)
+            {
+                TryCollectHealthPickupsHost(player);
+            }
         }
 
         private void ProcessAttack(int playerId)
@@ -502,6 +529,7 @@ namespace ReeldGame
                 }
             }
 
+            SyncHealthPickupsFromState(message.Pickups);
             EnsureEnemyVisual();
             SyncAllVisuals();
             UpdateHud();
@@ -765,6 +793,13 @@ namespace ReeldGame
                 EnemyDamage = _enemyDamage,
                 EnemySpeed = _enemySpeed,
                 LevelId = _level.Id,
+                Pickups = _healthPickups.Values.OrderBy(p => p.Id).Select(p => new NetPickupState
+                {
+                    Id = p.Id,
+                    X = p.Rect.X,
+                    Y = p.Rect.Y,
+                    Active = p.Active
+                }).ToList(),
                 Victory = _victory,
                 Defeat = _defeat
             };
@@ -918,6 +953,121 @@ namespace ReeldGame
                 "ruined-castle" => new SolidColorBrush(Color.FromRgb(0x7A, 0x76, 0x88)),
                 _ => new SolidColorBrush(Color.FromRgb(0x5A, 0x4A, 0x3A))
             };
+        }
+
+        private void BuildHealthPickups()
+        {
+            _healthPickups.Clear();
+            int id = 0;
+
+            foreach (PointInfo point in _level.HealthPickups)
+            {
+                double x = point.X * Arena.ActualWidth - PickupSize / 2;
+                double y = point.Y * Arena.ActualHeight - PickupSize / 2;
+                x = Math.Clamp(x, 0, Math.Max(0, Arena.ActualWidth - PickupSize));
+                y = Math.Clamp(y, 0, Math.Max(0, Arena.ActualHeight - PickupSize));
+
+                if (IsBlocked(x, y, PickupSize, PickupSize))
+                {
+                    continue;
+                }
+
+                Rect rect = new Rect(x, y, PickupSize, PickupSize);
+                var shape = CreateHealthPickupShape();
+                Canvas.SetLeft(shape, x);
+                Canvas.SetTop(shape, y);
+                Arena.Children.Add(shape);
+
+                _healthPickups[id] = new HealthPickup(id, shape, rect);
+                id++;
+            }
+        }
+
+        private static Rectangle CreateHealthPickupShape()
+        {
+            return new Rectangle
+            {
+                Width = PickupSize,
+                Height = PickupSize,
+                Fill = Brushes.Red,
+                Stroke = Brushes.DarkRed,
+                StrokeThickness = 1,
+                RadiusX = 2,
+                RadiusY = 2,
+                IsHitTestVisible = false
+            };
+        }
+
+        private void TryCollectHealthPickupsHost(BattlePlayer player)
+        {
+            if (!_isHost || _victory || _defeat || !player.Alive)
+            {
+                return;
+            }
+
+            Rect playerRect = new Rect(player.X, player.Y, PlayerSize, PlayerSize);
+
+            foreach (HealthPickup pickup in _healthPickups.Values)
+            {
+                if (!pickup.Active || !playerRect.IntersectsWith(pickup.Rect))
+                {
+                    continue;
+                }
+
+                pickup.Active = false;
+                Arena.Children.Remove(pickup.Shape);
+
+                int healAmount = Random.Shared.Next(10, 31);
+                int before = player.Hp;
+                player.Hp = Math.Min(player.MaxHp, player.Hp + healAmount);
+                int healed = player.Hp - before;
+
+                UpdatePlayerVisual(player);
+                UpdateHud();
+
+                string text = healed > 0
+                    ? $"{player.Name} подобрал хилку: +{healed} HP"
+                    : $"{player.Name} подобрал хилку";
+                StatusText.Text = text;
+                BroadcastState(text);
+                break;
+            }
+        }
+
+        private void SyncHealthPickupsFromState(List<NetPickupState>? pickups)
+        {
+            if (pickups is null)
+            {
+                return;
+            }
+
+            foreach (NetPickupState state in pickups)
+            {
+                if (_healthPickups.TryGetValue(state.Id, out HealthPickup? existing))
+                {
+                    if (existing.Active && !state.Active)
+                    {
+                        existing.Active = false;
+                        Arena.Children.Remove(existing.Shape);
+                    }
+
+                    continue;
+                }
+
+                var rect = new Rect(state.X, state.Y, PickupSize, PickupSize);
+                var shape = CreateHealthPickupShape();
+                Canvas.SetLeft(shape, state.X);
+                Canvas.SetTop(shape, state.Y);
+                Arena.Children.Add(shape);
+
+                var pickup = new HealthPickup(state.Id, shape, rect) { Active = state.Active };
+                _healthPickups[state.Id] = pickup;
+
+                if (!state.Active)
+                {
+                    Arena.Children.Remove(shape);
+                }
+            }
         }
 
         private bool IsBlocked(double x, double y, double width, double height)

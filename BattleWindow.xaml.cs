@@ -15,9 +15,23 @@ namespace ReeldGame
     {
         private const double PlayerSize = 32;
         private const double EnemySize = 32;
+        private const double PickupSize = 12;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
         private const double EnemyStopDistance = 40;
+
+        private sealed class HealthPickup
+        {
+            public HealthPickup(Rectangle shape, Rect rect)
+            {
+                Shape = shape;
+                Rect = rect;
+            }
+
+            public Rectangle Shape { get; }
+            public Rect Rect { get; }
+            public bool Active { get; set; } = true;
+        }
 
         private readonly CharacterInfo _character;
         private readonly PlayerCharacter _player;
@@ -25,6 +39,7 @@ namespace ReeldGame
         private readonly Enemy _enemy;
         private readonly HashSet<Key> _pressedKeys = new();
         private readonly List<Rect> _obstacleRects = new();
+        private readonly List<HealthPickup> _healthPickups = new();
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
         private double _playerX;
@@ -67,6 +82,7 @@ namespace ReeldGame
         private async void BattleWindow_Loaded(object sender, RoutedEventArgs e)
         {
             BuildObstacles();
+            BuildHealthPickups();
 
             double width = Arena.ActualWidth;
             double height = Arena.ActualHeight;
@@ -244,6 +260,7 @@ namespace ReeldGame
 
             ClampPlayer();
             UpdatePositions();
+            TryCollectHealthPickup();
         }
 
         private void TryMoveEnemy(double dx, double dy)
@@ -314,6 +331,81 @@ namespace ReeldGame
                 "ruined-castle" => new SolidColorBrush(Color.FromRgb(0x7A, 0x76, 0x88)),
                 _ => new SolidColorBrush(Color.FromRgb(0x5A, 0x4A, 0x3A))
             };
+        }
+
+        private void BuildHealthPickups()
+        {
+            _healthPickups.Clear();
+
+            foreach (PointInfo point in _level.HealthPickups)
+            {
+                double x = point.X * Arena.ActualWidth - PickupSize / 2;
+                double y = point.Y * Arena.ActualHeight - PickupSize / 2;
+                x = Math.Clamp(x, 0, Math.Max(0, Arena.ActualWidth - PickupSize));
+                y = Math.Clamp(y, 0, Math.Max(0, Arena.ActualHeight - PickupSize));
+
+                Rect rect = new Rect(x, y, PickupSize, PickupSize);
+                if (IsBlocked(x, y, PickupSize, PickupSize))
+                {
+                    continue;
+                }
+
+                var shape = new Rectangle
+                {
+                    Width = PickupSize,
+                    Height = PickupSize,
+                    Fill = Brushes.Red,
+                    Stroke = Brushes.DarkRed,
+                    StrokeThickness = 1,
+                    RadiusX = 2,
+                    RadiusY = 2,
+                    IsHitTestVisible = false
+                };
+
+                Canvas.SetLeft(shape, x);
+                Canvas.SetTop(shape, y);
+                Arena.Children.Add(shape);
+                _healthPickups.Add(new HealthPickup(shape, rect));
+            }
+        }
+
+        private void TryCollectHealthPickup()
+        {
+            if (_victory || _defeat || !_player.IsAlive)
+            {
+                return;
+            }
+
+            Rect playerRect = new Rect(_playerX, _playerY, PlayerSize, PlayerSize);
+
+            foreach (HealthPickup pickup in _healthPickups)
+            {
+                if (!pickup.Active)
+                {
+                    continue;
+                }
+
+                if (!playerRect.IntersectsWith(pickup.Rect))
+                {
+                    continue;
+                }
+
+                pickup.Active = false;
+                Arena.Children.Remove(pickup.Shape);
+
+                int healAmount = rnd.Next(10, 31);
+                int before = _player.CurrentHp;
+                _player.Heal(healAmount);
+                int healed = _player.CurrentHp - before;
+
+                UpdateHud();
+                if (healed > 0)
+                {
+                    StatusText.Text = $"Хилка: +{healed} HP";
+                }
+
+                break;
+            }
         }
 
         private bool IsBlocked(double x, double y, double width, double height)

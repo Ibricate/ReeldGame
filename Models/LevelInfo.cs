@@ -3,6 +3,12 @@ using System.Collections.Generic;
 
 namespace ReeldGame.Models
 {
+    public sealed class PointInfo
+    {
+        public double X { get; init; }
+        public double Y { get; init; }
+    }
+
     public sealed class LevelInfo
     {
         public string Id { get; init; } = string.Empty;
@@ -14,6 +20,7 @@ namespace ReeldGame.Models
         public double EnemySpeed { get; init; } = 2.0;
 
         public IReadOnlyList<ObstacleInfo> Obstacles { get; init; } = new List<ObstacleInfo>();
+        public IReadOnlyList<PointInfo> HealthPickups { get; init; } = new List<PointInfo>();
 
         // Все уровни игры
         public static IReadOnlyList<LevelInfo> All { get; } = new List<LevelInfo>
@@ -39,6 +46,12 @@ namespace ReeldGame.Models
                 new() { X = 0.52, Y = 0.56, Width = 0.26, Height = 0.06 },
 
                 new() { X = 0.70, Y = 0.78, Width = 0.16, Height = 0.05 }
+            },
+            HealthPickups = new List<PointInfo>
+            {
+                new() { X = 0.15, Y = 0.75 },
+                new() { X = 0.55, Y = 0.20 },
+                new() { X = 0.82, Y = 0.35 }
             }
         };
 
@@ -58,6 +71,12 @@ namespace ReeldGame.Models
                 new() { X = 0.46, Y = 0.10, Width = 0.09, Height = 0.28 },
 
                 new() { X = 0.66, Y = 0.62, Width = 0.13, Height = 0.22 }
+            },
+            HealthPickups = new List<PointInfo>
+            {
+                new() { X = 0.12, Y = 0.20 },
+                new() { X = 0.58, Y = 0.45 },
+                new() { X = 0.82, Y = 0.15 }
             }
         };
 
@@ -77,6 +96,12 @@ namespace ReeldGame.Models
 
                 new() { X = 0.58, Y = 0.24, Width = 0.22, Height = 0.06 },
                 new() { X = 0.58, Y = 0.68, Width = 0.22, Height = 0.06 }
+            },
+            HealthPickups = new List<PointInfo>
+            {
+                new() { X = 0.15, Y = 0.20 },
+                new() { X = 0.50, Y = 0.50 },
+                new() { X = 0.82, Y = 0.45 }
             }
         };
 
