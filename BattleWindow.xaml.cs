@@ -32,6 +32,7 @@ namespace ReeldGame
         private double _enemyX;
         private double _enemyY;
         private bool _victory;
+        private bool _defeat;
         private bool _autoFighting;
 
         private Random rnd = new Random();
@@ -102,7 +103,7 @@ namespace ReeldGame
 
         private void GameLoop(object? sender, EventArgs e)
         {
-            if (_victory)
+            if (_victory || _defeat)
             {
                 return;
             }
@@ -150,6 +151,11 @@ namespace ReeldGame
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
         {
+            if (_victory || _defeat)
+            {
+                return;
+            }
+
             if (e.Key == Key.Space)
             {
                 TryAttack();
@@ -368,7 +374,7 @@ namespace ReeldGame
 
         private void TryAttack()
         {
-            if (_victory || !_enemy.IsAlive)
+            if (_victory || _defeat || !_enemy.IsAlive || !_player.IsAlive)
             {
                 return;
             }
@@ -385,18 +391,19 @@ namespace ReeldGame
             _player.TakeDamage(rnd.Next(minHit, _enemy.BaseDamage + 1));
             UpdateHud();
 
-            if (_enemy.IsAlive)
-            {
-                StatusText.Text = $"Удар! У врага осталось {_enemy.CurrentHp} HP";
-            }
-            else
+            if (!_enemy.IsAlive)
             {
                 KillEnemy();
+                return;
             }
+
             if (!_player.IsAlive)
             {
                 KillPlayer();
+                return;
             }
+
+            StatusText.Text = $"Удар! У врага осталось {_enemy.CurrentHp} HP";
         }
 
         private void KillEnemy()
@@ -427,7 +434,7 @@ namespace ReeldGame
 
         private void KillPlayer()
         {
-            _victory = false;
+            _defeat = true;
             _pressedKeys.Clear();
             PlayerSquare.Fill = Brushes.Gray;
             PlayerSquare.Opacity = 0.35;
@@ -436,7 +443,7 @@ namespace ReeldGame
 
         private async void AutoFight_Click(object sender, RoutedEventArgs e)
         {
-            if (_victory || _autoFighting)
+            if (_victory || _defeat || _autoFighting || !_player.IsAlive)
             {
                 return;
             }
@@ -447,13 +454,13 @@ namespace ReeldGame
 
             StatusText.Text = "Авто-бой: герой идёт к врагу...";
 
-            while (!_victory && DistanceToEnemy() > AttackRange - 6)
+            while (!_victory && !_defeat && _player.IsAlive && DistanceToEnemy() > AttackRange - 6)
             {
                 MovePlayerTowardsEnemy(3.5);
                 await Task.Delay(16);
             }
 
-            while (!_victory && _enemy.IsAlive)
+            while (!_victory && !_defeat && _enemy.IsAlive && _player.IsAlive)
             {
                 TryAttack();
                 await Task.Delay(350);
