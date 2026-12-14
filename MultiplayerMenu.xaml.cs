@@ -151,6 +151,18 @@ namespace ReeldGame
             NavigateTo(new MultiplayerLobby(client, SelectedLevel));
         }
 
+        private void UseWindowsNameCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            bool useWindowsName = UseWindowsNameCheckBox.IsChecked == true;
+
+            if (useWindowsName)
+            {
+                NameBox.Text = Environment.UserName;
+            }
+
+            NameBox.IsEnabled = !useWindowsName;
+        }
+
         private string GetPlayerName()
         {
             string name = NameBox.Text.Trim();
