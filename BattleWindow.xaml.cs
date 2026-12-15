@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Shapes;
 using System.Windows.Threading;
 using ReeldGame.Models;
 
@@ -14,15 +15,33 @@ namespace ReeldGame
     {
         private const double PlayerSize = 32;
         private const double EnemySize = 32;
+        private const double PickupSize = 12;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
-        private const double EnemySpeed = 2.0;
         private const double EnemyStopDistance = 40;
+        private const int EnemyAttackCooldownMs = 800;
+        private const int PlayerAttackCooldownMs = 500;
 
-        private readonly Knight _knight;
+        private sealed class HealthPickup
+        {
+            public HealthPickup(Rectangle shape, Rect rect)
+            {
+                Shape = shape;
+                Rect = rect;
+            }
+
+            public Rectangle Shape { get; }
+            public Rect Rect { get; }
+            public bool Active { get; set; } = true;
+        }
+
+        private readonly CharacterInfo _character;
+        private readonly PlayerCharacter _player;
         private readonly LevelInfo _level;
         private readonly Enemy _enemy;
         private readonly HashSet<Key> _pressedKeys = new();
+        private readonly List<Rect> _obstacleRects = new();
+        private readonly List<HealthPickup> _healthPickups = new();
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
         private double _playerX;
@@ -30,34 +49,52 @@ namespace ReeldGame
         private double _enemyX;
         private double _enemyY;
         private bool _victory;
-        private bool _autoFighting;
+        private bool _defeat;
+        private DateTime _lastEnemyAttackAt = DateTime.MinValue;
+        private DateTime _lastPlayerAttackAt = DateTime.MinValue;
 
         private Random rnd = new Random();
 
-        public BattleWindow(Knight knight, LevelInfo level)
+        public LevelInfo? NextLevel { get; private set; }
+
+        public BattleWindow(CharacterInfo character, LevelInfo level)
         {
             InitializeComponent();
 
-            _knight = knight;
+            _character = character;
+            _player = character.CreateUnit();
             _level = level;
-            _enemy = new Enemy(level.EnemyName, level.EnemyMaxHp, 20);
+            _enemy = new Enemy(level.EnemyName, level.EnemyMaxHp, level.EnemyDamage);
 
+            ApplyUnitTextures();
             UpdateHud();
 
             Loaded += BattleWindow_Loaded;
             Closed += (_, _) => _timer.Stop();
         }
 
+        private void ApplyUnitTextures()
+        {
+            PlayerSquare.Fill = UnitTexture.GetPlayerBrush(_character.Id) ?? _character.Brush;
+            EnemySquare.Fill = UnitTexture.GetEnemyBrush(_level.Id) ?? Brushes.IndianRed;
+
+            RenderOptions.SetBitmapScalingMode(PlayerSquare, BitmapScalingMode.NearestNeighbor);
+            RenderOptions.SetBitmapScalingMode(EnemySquare, BitmapScalingMode.NearestNeighbor);
+        }
+
         private async void BattleWindow_Loaded(object sender, RoutedEventArgs e)
         {
+            BuildObstacles();
+            BuildHealthPickups();
+
             double width = Arena.ActualWidth;
             double height = Arena.ActualHeight;
 
             // Персонаж "выходит" слева.
             _playerX = -PlayerSize;
-            _playerY = height / 2 - PlayerSize / 2;
+            _playerY = FindFreeSpawnY(60, height / 2 - PlayerSize / 2, PlayerSize);
             _enemyX = Math.Max(100, width - 130);
-            _enemyY = height / 2 - EnemySize / 2;
+            _enemyY = FindFreeSpawnY(_enemyX, height / 2 - EnemySize / 2, EnemySize);
 
             UpdatePositions();
             StatusText.Text = "Герой выходит...";
@@ -85,17 +122,14 @@ namespace ReeldGame
 
         private void GameLoop(object? sender, EventArgs e)
         {
-            if (_victory)
+            if (_victory || _defeat)
             {
                 return;
             }
 
             UpdateEnemyMovement();
+            TryEnemyAttack();
 
-            if (_autoFighting)
-            {
-                return;
-            }
 
             double dx = 0;
             double dy = 0;
@@ -128,14 +162,16 @@ namespace ReeldGame
                 dy *= 0.707;
             }
 
-            _playerX += dx;
-            _playerY += dy;
-            ClampPlayer();
-            UpdatePositions();
+            TryMovePlayer(dx, dy);
         }
 
         private void Window_KeyDown(object sender, KeyEventArgs e)
         {
+            if (_victory || _defeat)
+            {
+                return;
+            }
+
             if (e.Key == Key.Space)
             {
                 TryAttack();
@@ -187,7 +223,7 @@ namespace ReeldGame
         // Враг не стоит на месте: он преследует героя, но останавливается на дистанции удара.
         private void UpdateEnemyMovement()
         {
-            if (!_enemy.IsAlive || !_knight.IsAlive)
+            if (!_enemy.IsAlive || !_player.IsAlive)
             {
                 return;
             }
@@ -201,11 +237,218 @@ namespace ReeldGame
                 return;
             }
 
-            double step = Math.Min(EnemySpeed, distance - EnemyStopDistance);
-            _enemyX += dx / distance * step;
-            _enemyY += dy / distance * step;
+            double step = Math.Min(_level.EnemySpeed, distance - EnemyStopDistance);
+            TryMoveEnemy(dx / distance * step, dy / distance * step);
+        }
+
+        private void TryMovePlayer(double dx, double dy)
+        {
+            double maxX = Math.Max(0, Arena.ActualWidth - PlayerSize);
+            double maxY = Math.Max(0, Arena.ActualHeight - PlayerSize);
+
+            double nextX = Math.Clamp(_playerX + dx, 0, maxX);
+            if (!IsBlocked(nextX, _playerY, PlayerSize, PlayerSize))
+            {
+                _playerX = nextX;
+            }
+
+            double nextY = Math.Clamp(_playerY + dy, 0, maxY);
+            if (!IsBlocked(_playerX, nextY, PlayerSize, PlayerSize))
+            {
+                _playerY = nextY;
+            }
+
+            ClampPlayer();
+            UpdatePositions();
+            TryCollectHealthPickup();
+        }
+
+        private void TryMoveEnemy(double dx, double dy)
+        {
+            double maxX = Math.Max(0, Arena.ActualWidth - EnemySize);
+            double maxY = Math.Max(0, Arena.ActualHeight - EnemySize);
+
+            double nextX = Math.Clamp(_enemyX + dx, 0, maxX);
+            if (!IsBlocked(nextX, _enemyY, EnemySize, EnemySize))
+            {
+                _enemyX = nextX;
+            }
+
+            double nextY = Math.Clamp(_enemyY + dy, 0, maxY);
+            if (!IsBlocked(_enemyX, nextY, EnemySize, EnemySize))
+            {
+                _enemyY = nextY;
+            }
+
             ClampEnemy();
             UpdatePositions();
+        }
+
+        private void BuildObstacles()
+        {
+            _obstacleRects.Clear();
+            Brush? texture = ObstacleTexture.GetTiledBrush(_level.Id);
+            Brush fallbackFill = ObstacleBrushFor(_level.Id);
+
+            foreach (ObstacleInfo info in _level.Obstacles)
+            {
+                var rect = new Rect(
+                    info.X * Arena.ActualWidth,
+                    info.Y * Arena.ActualHeight,
+                    info.Width * Arena.ActualWidth,
+                    info.Height * Arena.ActualHeight);
+
+                if (rect.Width <= 0 || rect.Height <= 0)
+                {
+                    continue;
+                }
+
+                _obstacleRects.Add(rect);
+
+                var shape = new Rectangle
+                {
+                    Width = rect.Width,
+                    Height = rect.Height,
+                    Fill = texture ?? fallbackFill,
+                    RadiusX = 3,
+                    RadiusY = 3,
+                    IsHitTestVisible = false
+                };
+
+                RenderOptions.SetBitmapScalingMode(shape, BitmapScalingMode.NearestNeighbor);
+
+                Canvas.SetLeft(shape, rect.X);
+                Canvas.SetTop(shape, rect.Y);
+                Arena.Children.Insert(0, shape);
+            }
+        }
+
+        private static Brush ObstacleBrushFor(string levelId)
+        {
+            return levelId switch
+            {
+                "stone-cave" => new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x75)),
+                "ruined-castle" => new SolidColorBrush(Color.FromRgb(0x7A, 0x76, 0x88)),
+                _ => new SolidColorBrush(Color.FromRgb(0x5A, 0x4A, 0x3A))
+            };
+        }
+
+        private void BuildHealthPickups()
+        {
+            _healthPickups.Clear();
+
+            foreach (PointInfo point in _level.HealthPickups)
+            {
+                double x = point.X * Arena.ActualWidth - PickupSize / 2;
+                double y = point.Y * Arena.ActualHeight - PickupSize / 2;
+                x = Math.Clamp(x, 0, Math.Max(0, Arena.ActualWidth - PickupSize));
+                y = Math.Clamp(y, 0, Math.Max(0, Arena.ActualHeight - PickupSize));
+
+                Rect rect = new Rect(x, y, PickupSize, PickupSize);
+                if (IsBlocked(x, y, PickupSize, PickupSize))
+                {
+                    continue;
+                }
+
+                var shape = new Rectangle
+                {
+                    Width = PickupSize,
+                    Height = PickupSize,
+                    Fill = Brushes.Red,
+                    Stroke = Brushes.DarkRed,
+                    StrokeThickness = 1,
+                    RadiusX = 2,
+                    RadiusY = 2,
+                    IsHitTestVisible = false
+                };
+
+                Canvas.SetLeft(shape, x);
+                Canvas.SetTop(shape, y);
+                Arena.Children.Add(shape);
+                _healthPickups.Add(new HealthPickup(shape, rect));
+            }
+        }
+
+        private void TryCollectHealthPickup()
+        {
+            if (_victory || _defeat || !_player.IsAlive)
+            {
+                return;
+            }
+
+            Rect playerRect = new Rect(_playerX, _playerY, PlayerSize, PlayerSize);
+
+            foreach (HealthPickup pickup in _healthPickups)
+            {
+                if (!pickup.Active)
+                {
+                    continue;
+                }
+
+                if (!playerRect.IntersectsWith(pickup.Rect))
+                {
+                    continue;
+                }
+
+                pickup.Active = false;
+                Arena.Children.Remove(pickup.Shape);
+
+                int healAmount = rnd.Next(10, 31);
+                int before = _player.CurrentHp;
+                _player.Heal(healAmount);
+                int healed = _player.CurrentHp - before;
+
+                UpdateHud();
+                if (healed > 0)
+                {
+                    StatusText.Text = $"Хилка: +{healed} HP";
+                }
+
+                break;
+            }
+        }
+
+        private bool IsBlocked(double x, double y, double width, double height)
+        {
+            var box = new Rect(x, y, width, height);
+
+            foreach (Rect obstacle in _obstacleRects)
+            {
+                if (box.IntersectsWith(obstacle))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private double FindFreeSpawnY(double x, double startY, double size)
+        {
+            double maxY = Math.Max(0, Arena.ActualHeight - size);
+            double y = Math.Clamp(startY, 0, maxY);
+
+            if (!IsBlocked(x, y, size, size))
+            {
+                return y;
+            }
+
+            for (double offset = 8; offset <= Arena.ActualHeight; offset += 8)
+            {
+                double up = y - offset;
+                if (up >= 0 && !IsBlocked(x, up, size, size))
+                {
+                    return up;
+                }
+
+                double down = y + offset;
+                if (down <= maxY && !IsBlocked(x, down, size, size))
+                {
+                    return down;
+                }
+            }
+
+            return y;
         }
 
         private void ClampEnemy()
@@ -223,7 +466,13 @@ namespace ReeldGame
 
         private void TryAttack()
         {
-            if (_victory || !_enemy.IsAlive)
+            if (_victory || _defeat || !_enemy.IsAlive || !_player.IsAlive)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastPlayerAttackAt).TotalMilliseconds < PlayerAttackCooldownMs)
             {
                 return;
             }
@@ -234,22 +483,51 @@ namespace ReeldGame
                 return;
             }
 
-            _enemy.TakeDamage(_knight.LightDamage);
-            _knight.TakeDamage(rnd.Next(10,_enemy.BaseDamage));
+            _lastPlayerAttackAt = now;
+            _player.BaseAttack(_enemy);
             UpdateHud();
 
-            if (_enemy.IsAlive)
-            {
-                StatusText.Text = $"Удар! У врага осталось {_enemy.CurrentHp} HP";
-            }
-            else
+            if (!_enemy.IsAlive)
             {
                 KillEnemy();
+                return;
             }
-            if (!_knight.IsAlive)
-            { 
+
+            StatusText.Text = $"Удар! У врага осталось {_enemy.CurrentHp} HP";
+        }
+
+        private void TryEnemyAttack()
+        {
+            if (_victory || _defeat || !_enemy.IsAlive || !_player.IsAlive)
+            {
+                return;
+            }
+
+            if (DistanceToEnemy() > AttackRange)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastEnemyAttackAt).TotalMilliseconds < EnemyAttackCooldownMs)
+            {
+                return;
+            }
+
+            _lastEnemyAttackAt = now;
+
+            int minHit = Math.Max(1, _enemy.BaseDamage / 2);
+            int damage = rnd.Next(minHit, _enemy.BaseDamage + 1);
+            _player.TakeDamage(damage);
+            UpdateHud();
+
+            if (!_player.IsAlive)
+            {
                 KillPlayer();
+                return;
             }
+
+            StatusText.Text = $"{_enemy.Type} ударил вас: -{damage} HP";
         }
 
         private void KillEnemy()
@@ -259,45 +537,34 @@ namespace ReeldGame
             EnemySquare.Fill = Brushes.Gray;
             EnemySquare.Opacity = 0.35;
             StatusText.Text = $"Победа! {_enemy.Type} убит";
+
+            ShowVictoryDialog();
+        }
+
+        private void ShowVictoryDialog()
+        {
+            LevelInfo? nextLevel = LevelInfo.FindNext(_level);
+            var dialog = new VictoryWindow(_level, nextLevel)
+            {
+                Owner = this
+            };
+
+            if (dialog.ShowDialog() == true)
+            {
+                NextLevel = nextLevel;
+                Close();
+            }
         }
 
         private void KillPlayer()
         {
-            _victory = false;
+            _defeat = true;
             _pressedKeys.Clear();
             PlayerSquare.Fill = Brushes.Gray;
             PlayerSquare.Opacity = 0.35;
             StatusText.Text = $"Вы проиграли! {_enemy.Type} вас убил";
         }
 
-        private async void AutoFight_Click(object sender, RoutedEventArgs e)
-        {
-            if (_victory || _autoFighting)
-            {
-                return;
-            }
-
-            _autoFighting = true;
-            _pressedKeys.Clear();
-            Arena.Focus();
-
-            StatusText.Text = "Авто-бой: герой идёт к врагу...";
-
-            while (!_victory && DistanceToEnemy() > AttackRange - 6)
-            {
-                MovePlayerTowardsEnemy(3.5);
-                await Task.Delay(16);
-            }
-
-            while (!_victory && _enemy.IsAlive)
-            {
-                TryAttack();
-                await Task.Delay(350);
-            }
-
-            _autoFighting = false;
-            Arena.Focus();
-        }
 
         private void MovePlayerTowardsEnemy(double step)
         {
@@ -310,22 +577,16 @@ namespace ReeldGame
 
             if (length <= step)
             {
-                _playerX = targetX;
-                _playerY = targetY;
-            }
-            else
-            {
-                _playerX += dx / length * step;
-                _playerY += dy / length * step;
+                TryMovePlayer(dx, dy);
+                return;
             }
 
-            ClampPlayer();
-            UpdatePositions();
+            TryMovePlayer(dx / length * step, dy / length * step);
         }
 
         private void UpdateHud()
         {
-            PlayerHpText.Text = $"Игрок: {_knight.CurrentHp}/{_knight.MaxHp} HP";
+            PlayerHpText.Text = $"{_character.Name}: {_player.CurrentHp}/{_player.MaxHp} HP";
             EnemyHpText.Text = $"{_enemy.Type}: {_enemy.CurrentHp}/{_enemy.MaxHp} HP";
         }
 

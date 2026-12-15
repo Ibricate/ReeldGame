@@ -16,23 +16,26 @@ namespace ReeldGame
     {
         private const double PlayerSize = 32;
         private const double EnemySize = 32;
+        private const double PickupSize = 12;
         private const double MoveSpeed = 4.5;
         private const double AttackRange = 54;
-        private const double EnemySpeed = 2.0;
         private const double EnemyStopDistance = 40;
-        private const int PlayerDamage = 20;
-        private const int PlayerMaxHp = 120;
+        private const int EnemyAttackCooldownMs = 800;
+        private const int PlayerAttackCooldownMs = 500;
 
         private sealed class BattlePlayer
         {
             public int Id { get; init; }
             public string Name { get; set; } = string.Empty;
+            public string CharacterId { get; set; } = CharacterInfo.Knight.Id;
+            public CharacterInfo Character => CharacterInfo.FindById(CharacterId);
             public double X { get; set; }
             public double Y { get; set; }
             public int Hp { get; set; }
             public int MaxHp { get; set; }
             public bool Alive { get; set; } = true;
             public bool IsHost { get; init; }
+            public DateTime LastAttackAt { get; set; } = DateTime.MinValue;
         }
 
         private sealed class PlayerVisual
@@ -47,13 +50,20 @@ namespace ReeldGame
             public TextBlock Label { get; }
         }
 
-        private static readonly Brush[] PlayerBrushes =
+        private sealed class HealthPickup
         {
-            Brushes.DodgerBlue,
-            Brushes.LimeGreen,
-            Brushes.Orange,
-            Brushes.MediumPurple
-        };
+            public HealthPickup(int id, Rectangle shape, Rect rect)
+            {
+                Id = id;
+                Shape = shape;
+                Rect = rect;
+            }
+
+            public int Id { get; }
+            public Rectangle Shape { get; }
+            public Rect Rect { get; }
+            public bool Active { get; set; } = true;
+        }
 
         private readonly IMultiplayerSession _session;
         private readonly LevelInfo _level;
@@ -61,7 +71,9 @@ namespace ReeldGame
         private readonly int _localId;
         private readonly Dictionary<int, BattlePlayer> _players = new();
         private readonly Dictionary<int, PlayerVisual> _visuals = new();
+        private readonly Dictionary<int, HealthPickup> _healthPickups = new();
         private readonly HashSet<Key> _pressedKeys = new();
+        private readonly List<Rect> _obstacleRects = new();
         private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
         private Rectangle? _enemyRectangle;
@@ -71,11 +83,21 @@ namespace ReeldGame
         private string _enemyName;
         private int _enemyHp;
         private int _enemyMaxHp;
+        private int _enemyDamage;
+        private double _enemySpeed;
         private bool _victory;
         private bool _defeat;
         private bool _closing;
+        private bool _victoryDialogShown;
+        private bool _pendingStartFromHost;
+        private bool _closeRequested;
+        private VictoryWindow? _victoryDialog;
         private int _tick;
         private DateTime _lastMoveSent = DateTime.MinValue;
+        private DateTime _lastEnemyAttackAt = DateTime.MinValue;
+        private DateTime _lastLocalAttackAt = DateTime.MinValue;
+
+        public LevelInfo? NextLevel { get; private set; }
 
         public MultiplayerBattleWindow(IMultiplayerSession session, LevelInfo level)
         {
@@ -88,17 +110,21 @@ namespace ReeldGame
             _enemyName = level.EnemyName;
             _enemyMaxHp = level.EnemyMaxHp;
             _enemyHp = _enemyMaxHp;
+            _enemyDamage = level.EnemyDamage;
+            _enemySpeed = level.EnemySpeed;
 
             if (_isHost)
             {
                 foreach (NetPlayerState player in session.GetPlayers())
                 {
+                    CharacterInfo character = CharacterInfo.FindById(player.CharacterId);
                     _players[player.Id] = new BattlePlayer
                     {
                         Id = player.Id,
                         Name = player.Name,
-                        Hp = PlayerMaxHp,
-                        MaxHp = PlayerMaxHp,
+                        CharacterId = character.Id,
+                        Hp = character.MaxHp,
+                        MaxHp = character.MaxHp,
                         Alive = true,
                         IsHost = player.IsHost
                     };
@@ -114,15 +140,18 @@ namespace ReeldGame
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            BuildObstacles();
+
             double width = Arena.ActualWidth;
             double height = Arena.ActualHeight;
 
             if (_isHost)
             {
                 _enemyX = Math.Max(120, width - 140);
-                _enemyY = height / 2 - EnemySize / 2;
+                _enemyY = FindFreeSpawnY(_enemyX, height / 2 - EnemySize / 2, EnemySize);
 
                 AssignSpawnPositions(width, height);
+                BuildHealthPickups();
                 EnsureEnemyVisual();
                 SyncAllVisuals();
                 UpdateHud();
@@ -150,6 +179,7 @@ namespace ReeldGame
                 player.X = 36 + (i / 2) * 46;
                 player.Y = centerY + (i - (players.Count - 1) / 2.0) * 56 - PlayerSize / 2;
                 ClampPlayer(player);
+                player.Y = FindFreeSpawnY(player.X, player.Y, PlayerSize);
             }
         }
 
@@ -165,6 +195,7 @@ namespace ReeldGame
             if (_isHost)
             {
                 UpdateEnemyMovement();
+                TryEnemyAttackHost();
             }
 
             if (_isHost && _tick % 3 == 0)
@@ -209,12 +240,13 @@ namespace ReeldGame
                 dy *= 0.707;
             }
 
-            me.X += dx;
-            me.Y += dy;
-            ClampPlayer(me);
-            UpdatePlayerVisual(me);
+            TryMovePlayer(me, dx, dy);
 
-            if (!_isHost && (DateTime.UtcNow - _lastMoveSent).TotalMilliseconds >= 40)
+            if (_isHost)
+            {
+                TryCollectHealthPickupsHost(me);
+            }
+            else if ((DateTime.UtcNow - _lastMoveSent).TotalMilliseconds >= 40)
             {
                 _lastMoveSent = DateTime.UtcNow;
                 _ = _session.SendAsync(new NetMessage
@@ -274,8 +306,15 @@ namespace ReeldGame
                 return;
             }
 
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastLocalAttackAt).TotalMilliseconds < PlayerAttackCooldownMs)
+            {
+                return;
+            }
+
             if (_isHost)
             {
+                _lastLocalAttackAt = now;
                 ProcessAttack(_localId);
                 return;
             }
@@ -286,6 +325,7 @@ namespace ReeldGame
                 return;
             }
 
+            _lastLocalAttackAt = now;
             StatusText.Text = "Удар...";
             _ = _session.SendAsync(new NetMessage
             {
@@ -324,6 +364,13 @@ namespace ReeldGame
                 return;
             }
 
+            if (message.Type == "start")
+            {
+                _pendingStartFromHost = true;
+                RequestCloseFromPopup();
+                return;
+            }
+
             switch (message.Type)
             {
                 case "state":
@@ -331,7 +378,8 @@ namespace ReeldGame
                     break;
 
                 case "return":
-                    Close();
+                    _closeRequested = true;
+                    RequestCloseFromPopup();
                     break;
             }
         }
@@ -351,6 +399,11 @@ namespace ReeldGame
             player.X = ClampX(message.X);
             player.Y = ClampY(message.Y);
             UpdatePlayerVisual(player);
+
+            if (_isHost)
+            {
+                TryCollectHealthPickupsHost(player);
+            }
         }
 
         private void ProcessAttack(int playerId)
@@ -365,6 +418,12 @@ namespace ReeldGame
                 return;
             }
 
+            DateTime now = DateTime.UtcNow;
+            if ((now - player.LastAttackAt).TotalMilliseconds < PlayerAttackCooldownMs)
+            {
+                return;
+            }
+
             if (DistanceToEnemy(player.X, player.Y) > AttackRange)
             {
                 if (playerId == _localId)
@@ -375,7 +434,8 @@ namespace ReeldGame
                 return;
             }
 
-            _enemyHp = Math.Max(0, _enemyHp - PlayerDamage);
+            player.LastAttackAt = now;
+            _enemyHp = Math.Max(0, _enemyHp - player.Character.Damage);
             string status;
 
             if (_enemyHp == 0)
@@ -385,25 +445,78 @@ namespace ReeldGame
             }
             else
             {
-                int retaliation = Random.Shared.Next(10, 21);
-                player.Hp = Math.Max(0, player.Hp - retaliation);
-
-                if (player.Hp == 0)
-                {
-                    player.Alive = false;
-                }
-
-                status = $"Удар! У врага {_enemyHp} HP. Враг ответил: -{retaliation} HP.";
-
-                if (_players.Values.All(p => !p.Alive))
-                {
-                    _defeat = true;
-                    status = "Все игроки погибли. Поражение.";
-                }
+                status = $"Удар! У врага {_enemyHp} HP.";
             }
 
             StatusText.Text = status;
             UpdatePlayerVisual(player);
+            EnsureEnemyVisual();
+            UpdateHud();
+            BroadcastState(status);
+
+            if (_victory)
+            {
+                QueueVictoryDialog();
+            }
+        }
+
+        private void TryEnemyAttackHost()
+        {
+            if (!_isHost || _victory || _defeat || _enemyHp <= 0)
+            {
+                return;
+            }
+
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastEnemyAttackAt).TotalMilliseconds < EnemyAttackCooldownMs)
+            {
+                return;
+            }
+
+            BattlePlayer? target = null;
+            double bestDistance = double.MaxValue;
+
+            foreach (BattlePlayer player in _players.Values)
+            {
+                if (!player.Alive)
+                {
+                    continue;
+                }
+
+                double distance = DistanceToEnemy(player.X, player.Y);
+                if (distance <= AttackRange && distance < bestDistance)
+                {
+                    bestDistance = distance;
+                    target = player;
+                }
+            }
+
+            if (target is null)
+            {
+                return;
+            }
+
+            _lastEnemyAttackAt = now;
+
+            int minHit = Math.Max(1, _enemyDamage / 2);
+            int damage = Random.Shared.Next(minHit, _enemyDamage + 1);
+            target.Hp = Math.Max(0, target.Hp - damage);
+
+            if (target.Hp == 0)
+            {
+                target.Alive = false;
+            }
+
+            string status = $"{_enemyName} ударил {target.Name}: -{damage} HP.";
+
+            if (_players.Values.All(p => !p.Alive))
+            {
+                _defeat = true;
+                status = "Все игроки погибли. Поражение.";
+            }
+
+            StatusText.Text = status;
+            UpdatePlayerVisual(target);
             EnsureEnemyVisual();
             UpdateHud();
             BroadcastState(status);
@@ -418,6 +531,16 @@ namespace ReeldGame
             if (message.EnemyMaxHp > 0)
             {
                 _enemyMaxHp = message.EnemyMaxHp;
+            }
+
+            if (message.EnemyDamage > 0)
+            {
+                _enemyDamage = message.EnemyDamage;
+            }
+
+            if (message.EnemySpeed > 0)
+            {
+                _enemySpeed = message.EnemySpeed;
             }
 
             if (!string.IsNullOrWhiteSpace(message.EnemyName))
@@ -441,14 +564,16 @@ namespace ReeldGame
             {
                 if (!_players.TryGetValue(state.Id, out BattlePlayer? player))
                 {
+                    CharacterInfo character = CharacterInfo.FindById(state.CharacterId);
                     player = new BattlePlayer
                     {
                         Id = state.Id,
                         Name = state.Name,
+                        CharacterId = character.Id,
                         X = state.X,
                         Y = state.Y,
-                        Hp = state.Hp,
-                        MaxHp = state.MaxHp,
+                        Hp = state.Hp > 0 ? state.Hp : character.MaxHp,
+                        MaxHp = state.MaxHp > 0 ? state.MaxHp : character.MaxHp,
                         Alive = state.Alive,
                         IsHost = state.IsHost
                     };
@@ -463,13 +588,16 @@ namespace ReeldGame
                         player.Y = state.Y;
                     }
 
+                    CharacterInfo character = CharacterInfo.FindById(state.CharacterId);
                     player.Name = state.Name;
+                    player.CharacterId = character.Id;
                     player.Hp = state.Hp;
-                    player.MaxHp = state.MaxHp;
+                    player.MaxHp = state.MaxHp > 0 ? state.MaxHp : character.MaxHp;
                     player.Alive = state.Alive;
                 }
             }
 
+            SyncHealthPickupsFromState(message.Pickups);
             EnsureEnemyVisual();
             SyncAllVisuals();
             UpdateHud();
@@ -482,10 +610,72 @@ namespace ReeldGame
             if (_victory)
             {
                 StatusText.Text = $"Победа! {_enemyName} убит.";
+                QueueVictoryDialog();
             }
             else if (_defeat)
             {
                 StatusText.Text = "Все игроки погибли. Поражение.";
+            }
+        }
+
+        private void QueueVictoryDialog()
+        {
+            if (_victoryDialogShown)
+            {
+                return;
+            }
+
+            _victoryDialogShown = true;
+            Dispatcher.BeginInvoke(new Action(ShowVictoryDialog));
+        }
+
+        private void ShowVictoryDialog()
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            LevelInfo? nextLevel = LevelInfo.FindNext(_level);
+            _victoryDialog = new VictoryWindow(_level, nextLevel)
+            {
+                Owner = this
+            };
+
+            bool? result = _victoryDialog.ShowDialog();
+            _victoryDialog = null;
+
+            if (_closing)
+            {
+                return;
+            }
+
+            if (_closeRequested)
+            {
+                Close();
+                return;
+            }
+
+            if (result == true || _pendingStartFromHost)
+            {
+                if (_isHost && result == true)
+                {
+                    NextLevel = nextLevel;
+                }
+
+                Close();
+            }
+        }
+
+        private void RequestCloseFromPopup()
+        {
+            if (_victoryDialog is not null)
+            {
+                _victoryDialog.Close();
+            }
+            else
+            {
+                Close();
             }
         }
 
@@ -511,14 +701,16 @@ namespace ReeldGame
                     continue;
                 }
 
+                CharacterInfo character = CharacterInfo.FindById(state.CharacterId);
                 _players[state.Id] = new BattlePlayer
                 {
                     Id = state.Id,
                     Name = state.Name,
+                    CharacterId = character.Id,
                     X = 36,
-                    Y = height / 2 - PlayerSize / 2,
-                    Hp = PlayerMaxHp,
-                    MaxHp = PlayerMaxHp,
+                    Y = FindFreeSpawnY(36, height / 2 - PlayerSize / 2, PlayerSize),
+                    Hp = character.MaxHp,
+                    MaxHp = character.MaxHp,
                     Alive = true,
                     IsHost = state.IsHost
                 };
@@ -542,8 +734,11 @@ namespace ReeldGame
                     Width = PlayerSize,
                     Height = PlayerSize,
                     RadiusX = 2,
-                    RadiusY = 2
+                    RadiusY = 2,
+                    StrokeThickness = 1
                 };
+
+                RenderOptions.SetBitmapScalingMode(rectangle, BitmapScalingMode.NearestNeighbor);
 
                 var label = new TextBlock
                 {
@@ -563,12 +758,17 @@ namespace ReeldGame
             Canvas.SetLeft(visual.Label, Math.Max(0, player.X - 6));
             Canvas.SetTop(visual.Label, Math.Max(0, player.Y - 17));
 
-            visual.Rectangle.Fill = player.Alive
-                ? PlayerBrushes[Math.Abs(player.Id) % PlayerBrushes.Length]
-                : Brushes.Gray;
+            Brush playerColor = player.Character.Brush;
+            Brush playerTexture = UnitTexture.GetPlayerBrush(player.CharacterId) ?? playerColor;
+
+            visual.Rectangle.Fill = player.Alive ? playerTexture : Brushes.Gray;
             visual.Rectangle.Opacity = player.Alive ? 1 : 0.35;
-            visual.Rectangle.Stroke = player.Id == _localId ? Brushes.White : Brushes.Transparent;
-            visual.Rectangle.StrokeThickness = player.Id == _localId ? 2 : 0;
+            visual.Rectangle.Stroke = player.Alive
+                ? (player.Id == _localId ? Brushes.White : playerColor)
+                : Brushes.Transparent;
+            visual.Rectangle.StrokeThickness = player.Alive
+                ? (player.Id == _localId ? 2 : 1)
+                : 0;
 
             visual.Label.Text = $"{player.Name} {player.Hp}";
             visual.Label.Foreground = player.Alive ? Brushes.White : Brushes.LightGray;
@@ -597,6 +797,8 @@ namespace ReeldGame
                     RadiusY = 2
                 };
 
+                RenderOptions.SetBitmapScalingMode(_enemyRectangle, BitmapScalingMode.NearestNeighbor);
+
                 _enemyLabel = new TextBlock
                 {
                     Foreground = Brushes.White,
@@ -612,7 +814,9 @@ namespace ReeldGame
             Canvas.SetLeft(_enemyLabel, Math.Max(0, _enemyX - 8));
             Canvas.SetTop(_enemyLabel, Math.Max(0, _enemyY - 18));
 
-            _enemyRectangle.Fill = _victory ? Brushes.Gray : Brushes.IndianRed;
+            _enemyRectangle.Fill = _victory
+                ? Brushes.Gray
+                : (UnitTexture.GetEnemyBrush(_level.Id) ?? Brushes.IndianRed);
             _enemyRectangle.Opacity = _victory ? 0.35 : 1;
             _enemyLabel.Text = $"{_enemyName} {_enemyHp}";
         }
@@ -621,7 +825,7 @@ namespace ReeldGame
         {
             if (_players.TryGetValue(_localId, out BattlePlayer? me))
             {
-                PlayerHpText.Text = $"Игрок: {me.Hp}/{me.MaxHp} HP";
+                PlayerHpText.Text = $"{me.Character.Name}: {me.Hp}/{me.MaxHp} HP";
             }
             else
             {
@@ -641,6 +845,7 @@ namespace ReeldGame
                 {
                     Id = p.Id,
                     Name = p.Name,
+                    CharacterId = p.CharacterId,
                     X = p.X,
                     Y = p.Y,
                     Hp = p.Hp,
@@ -653,6 +858,16 @@ namespace ReeldGame
                 EnemyHp = _enemyHp,
                 EnemyMaxHp = _enemyMaxHp,
                 EnemyName = _enemyName,
+                EnemyDamage = _enemyDamage,
+                EnemySpeed = _enemySpeed,
+                LevelId = _level.Id,
+                Pickups = _healthPickups.Values.OrderBy(p => p.Id).Select(p => new NetPickupState
+                {
+                    Id = p.Id,
+                    X = p.Rect.X,
+                    Y = p.Rect.Y,
+                    Active = p.Active
+                }).ToList(),
                 Victory = _victory,
                 Defeat = _defeat
             };
@@ -708,16 +923,262 @@ namespace ReeldGame
                 return;
             }
 
-            double step = Math.Min(EnemySpeed, distanceToTarget - EnemyStopDistance);
+            double step = Math.Min(_enemySpeed, distanceToTarget - EnemyStopDistance);
             if (step <= 0)
             {
                 return;
             }
 
-            _enemyX += dx / distanceToTarget * step;
-            _enemyY += dy / distanceToTarget * step;
+            TryMoveEnemy(dx / distanceToTarget * step, dy / distanceToTarget * step);
+        }
+
+        private void TryMovePlayer(BattlePlayer player, double dx, double dy)
+        {
+            double maxX = Math.Max(0, Arena.ActualWidth - PlayerSize);
+            double maxY = Math.Max(0, Arena.ActualHeight - PlayerSize);
+
+            double nextX = Math.Clamp(player.X + dx, 0, maxX);
+            if (!IsBlocked(nextX, player.Y, PlayerSize, PlayerSize))
+            {
+                player.X = nextX;
+            }
+
+            double nextY = Math.Clamp(player.Y + dy, 0, maxY);
+            if (!IsBlocked(player.X, nextY, PlayerSize, PlayerSize))
+            {
+                player.Y = nextY;
+            }
+
+            ClampPlayer(player);
+            UpdatePlayerVisual(player);
+        }
+
+        private void TryMoveEnemy(double dx, double dy)
+        {
+            double maxX = Math.Max(0, Arena.ActualWidth - EnemySize);
+            double maxY = Math.Max(0, Arena.ActualHeight - EnemySize);
+
+            double nextX = Math.Clamp(_enemyX + dx, 0, maxX);
+            if (!IsBlocked(nextX, _enemyY, EnemySize, EnemySize))
+            {
+                _enemyX = nextX;
+            }
+
+            double nextY = Math.Clamp(_enemyY + dy, 0, maxY);
+            if (!IsBlocked(_enemyX, nextY, EnemySize, EnemySize))
+            {
+                _enemyY = nextY;
+            }
+
             ClampEnemy();
             EnsureEnemyVisual();
+        }
+
+        private void BuildObstacles()
+        {
+            _obstacleRects.Clear();
+            Brush? texture = ObstacleTexture.GetTiledBrush(_level.Id);
+            Brush fallbackFill = ObstacleBrushFor(_level.Id);
+
+            foreach (ObstacleInfo info in _level.Obstacles)
+            {
+                var rect = new Rect(
+                    info.X * Arena.ActualWidth,
+                    info.Y * Arena.ActualHeight,
+                    info.Width * Arena.ActualWidth,
+                    info.Height * Arena.ActualHeight);
+
+                if (rect.Width <= 0 || rect.Height <= 0)
+                {
+                    continue;
+                }
+
+                _obstacleRects.Add(rect);
+
+                var shape = new Rectangle
+                {
+                    Width = rect.Width,
+                    Height = rect.Height,
+                    Fill = texture ?? fallbackFill,
+                    RadiusX = 3,
+                    RadiusY = 3,
+                    IsHitTestVisible = false
+                };
+
+                RenderOptions.SetBitmapScalingMode(shape, BitmapScalingMode.NearestNeighbor);
+
+                Canvas.SetLeft(shape, rect.X);
+                Canvas.SetTop(shape, rect.Y);
+                Arena.Children.Insert(0, shape);
+            }
+        }
+
+        private static Brush ObstacleBrushFor(string levelId)
+        {
+            return levelId switch
+            {
+                "stone-cave" => new SolidColorBrush(Color.FromRgb(0x6B, 0x6B, 0x75)),
+                "ruined-castle" => new SolidColorBrush(Color.FromRgb(0x7A, 0x76, 0x88)),
+                _ => new SolidColorBrush(Color.FromRgb(0x5A, 0x4A, 0x3A))
+            };
+        }
+
+        private void BuildHealthPickups()
+        {
+            _healthPickups.Clear();
+            int id = 0;
+
+            foreach (PointInfo point in _level.HealthPickups)
+            {
+                double x = point.X * Arena.ActualWidth - PickupSize / 2;
+                double y = point.Y * Arena.ActualHeight - PickupSize / 2;
+                x = Math.Clamp(x, 0, Math.Max(0, Arena.ActualWidth - PickupSize));
+                y = Math.Clamp(y, 0, Math.Max(0, Arena.ActualHeight - PickupSize));
+
+                if (IsBlocked(x, y, PickupSize, PickupSize))
+                {
+                    continue;
+                }
+
+                Rect rect = new Rect(x, y, PickupSize, PickupSize);
+                var shape = CreateHealthPickupShape();
+                Canvas.SetLeft(shape, x);
+                Canvas.SetTop(shape, y);
+                Arena.Children.Add(shape);
+
+                _healthPickups[id] = new HealthPickup(id, shape, rect);
+                id++;
+            }
+        }
+
+        private static Rectangle CreateHealthPickupShape()
+        {
+            return new Rectangle
+            {
+                Width = PickupSize,
+                Height = PickupSize,
+                Fill = Brushes.Red,
+                Stroke = Brushes.DarkRed,
+                StrokeThickness = 1,
+                RadiusX = 2,
+                RadiusY = 2,
+                IsHitTestVisible = false
+            };
+        }
+
+        private void TryCollectHealthPickupsHost(BattlePlayer player)
+        {
+            if (!_isHost || _victory || _defeat || !player.Alive)
+            {
+                return;
+            }
+
+            Rect playerRect = new Rect(player.X, player.Y, PlayerSize, PlayerSize);
+
+            foreach (HealthPickup pickup in _healthPickups.Values)
+            {
+                if (!pickup.Active || !playerRect.IntersectsWith(pickup.Rect))
+                {
+                    continue;
+                }
+
+                pickup.Active = false;
+                Arena.Children.Remove(pickup.Shape);
+
+                int healAmount = Random.Shared.Next(10, 31);
+                int before = player.Hp;
+                player.Hp = Math.Min(player.MaxHp, player.Hp + healAmount);
+                int healed = player.Hp - before;
+
+                UpdatePlayerVisual(player);
+                UpdateHud();
+
+                string text = healed > 0
+                    ? $"{player.Name} подобрал хилку: +{healed} HP"
+                    : $"{player.Name} подобрал хилку";
+                StatusText.Text = text;
+                BroadcastState(text);
+                break;
+            }
+        }
+
+        private void SyncHealthPickupsFromState(List<NetPickupState>? pickups)
+        {
+            if (pickups is null)
+            {
+                return;
+            }
+
+            foreach (NetPickupState state in pickups)
+            {
+                if (_healthPickups.TryGetValue(state.Id, out HealthPickup? existing))
+                {
+                    if (existing.Active && !state.Active)
+                    {
+                        existing.Active = false;
+                        Arena.Children.Remove(existing.Shape);
+                    }
+
+                    continue;
+                }
+
+                var rect = new Rect(state.X, state.Y, PickupSize, PickupSize);
+                var shape = CreateHealthPickupShape();
+                Canvas.SetLeft(shape, state.X);
+                Canvas.SetTop(shape, state.Y);
+                Arena.Children.Add(shape);
+
+                var pickup = new HealthPickup(state.Id, shape, rect) { Active = state.Active };
+                _healthPickups[state.Id] = pickup;
+
+                if (!state.Active)
+                {
+                    Arena.Children.Remove(shape);
+                }
+            }
+        }
+
+        private bool IsBlocked(double x, double y, double width, double height)
+        {
+            var box = new Rect(x, y, width, height);
+
+            foreach (Rect obstacle in _obstacleRects)
+            {
+                if (box.IntersectsWith(obstacle))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private double FindFreeSpawnY(double x, double startY, double size)
+        {
+            double maxY = Math.Max(0, Arena.ActualHeight - size);
+            double y = Math.Clamp(startY, 0, maxY);
+
+            if (!IsBlocked(x, y, size, size))
+            {
+                return y;
+            }
+
+            for (double offset = 8; offset <= Arena.ActualHeight; offset += 8)
+            {
+                double up = y - offset;
+                if (up >= 0 && !IsBlocked(x, up, size, size))
+                {
+                    return up;
+                }
+
+                double down = y + offset;
+                if (down <= maxY && !IsBlocked(x, down, size, size))
+                {
+                    return down;
+                }
+            }
+
+            return y;
         }
 
         private void ClampEnemy()

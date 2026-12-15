@@ -21,11 +21,27 @@
         <StackPanel Grid.Row="1" VerticalAlignment="Center">
             <TextBlock Text="Ваше имя" Foreground="White" FontSize="14"/>
             <TextBox x:Name="NameBox" Text="Игрок" Width="240" Height="28"
-                     HorizontalAlignment="Left" Margin="0,4,0,12"/>
+                     HorizontalAlignment="Left" Margin="0,4,0,4"/>
+            <CheckBox x:Name="UseWindowsNameCheckBox" Content="Использовать имя пользователя Windows"
+                      Foreground="#FFD0D0D0" Margin="0,0,0,12"
+                      Checked="UseWindowsNameCheckBox_Changed" Unchecked="UseWindowsNameCheckBox_Changed"/>
+
+            <TextBlock Text="Персонаж" Foreground="White" FontSize="14"/>
+            <ComboBox x:Name="CharacterBox" Width="240" Height="28"
+                      HorizontalAlignment="Left" Margin="0,4,0,4"
+                      SelectionChanged="CharacterBox_SelectionChanged"/>
+            <TextBlock x:Name="CharacterHint" Foreground="#FFD0D0D0" FontSize="12"
+                       Width="420" HorizontalAlignment="Left" Margin="0,0,0,12"
+                       TextWrapping="Wrap"/>
 
             <TextBlock Text="IP хоста (нужен для подключения)" Foreground="White" FontSize="14"/>
             <TextBox x:Name="IpBox" Text="127.0.0.1" Width="240" Height="28"
                      HorizontalAlignment="Left" Margin="0,4,0,16"/>
+
+            <TextBlock Text="Уровень (выбирает хост)" Foreground="White" FontSize="14"/>
+            <ComboBox x:Name="LevelBox" Width="240" Height="28"
+                      HorizontalAlignment="Left" Margin="0,4,0,16"
+                      SelectionChanged="LevelBox_SelectionChanged"/>
 
             <StackPanel Orientation="Horizontal">
                 <Button x:Name="HostButton" Content="Создать игру (хост)" Width="190" Height="34"

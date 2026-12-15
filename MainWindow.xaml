@@ -5,7 +5,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:ReeldGame"
         mc:Ignorable="d"
-        Title="Reeld - Главное меню" Height="450" Width="800"
+        Title="Reeld - Главное меню" Height="525" Width="800" MinHeight="525" MinWidth="800"
         WindowStartupLocation="CenterScreen"
         Background="DarkSlateGray">
     <Grid>

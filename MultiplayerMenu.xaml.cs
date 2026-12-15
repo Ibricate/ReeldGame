@@ -11,12 +11,96 @@ namespace ReeldGame
         public MultiplayerMenu()
         {
             InitializeComponent();
+
+            CharacterBox.ItemsSource = CharacterInfo.All;
+            CharacterBox.DisplayMemberPath = nameof(CharacterInfo.Name);
+
+            int characterIndex = FindCharacterIndex(GameSession.SelectedCharacter);
+            CharacterBox.SelectedIndex = characterIndex;
+            GameSession.SelectedCharacter = CharacterInfo.All[characterIndex];
+
+            LevelBox.ItemsSource = LevelInfo.All;
+            LevelBox.DisplayMemberPath = nameof(LevelInfo.Name);
+
+            int index = FindSelectedIndex(GameSession.SelectedLevel);
+            LevelBox.SelectedIndex = index;
+            GameSession.SelectedLevel = LevelInfo.All[index];
+
+            UpdateCharacterHint();
+        }
+
+        private static int FindCharacterIndex(CharacterInfo? selected)
+        {
+            if (selected is null)
+            {
+                return 0;
+            }
+
+            for (int i = 0; i < CharacterInfo.All.Count; i++)
+            {
+                if (string.Equals(CharacterInfo.All[i].Id, selected.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return 0;
+        }
+
+        private static int FindSelectedIndex(LevelInfo? selected)
+        {
+            if (selected is null)
+            {
+                return 0;
+            }
+
+            for (int i = 0; i < LevelInfo.All.Count; i++)
+            {
+                if (string.Equals(LevelInfo.All[i].Id, selected.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    return i;
+                }
+            }
+
+            return 0;
+        }
+
+        private LevelInfo SelectedLevel =>
+            LevelBox.SelectedItem as LevelInfo ?? LevelInfo.ForestAmbush;
+
+        private CharacterInfo SelectedCharacter =>
+            CharacterBox.SelectedItem as CharacterInfo ?? GameSession.SelectedCharacter ?? CharacterInfo.Knight;
+
+        private void CharacterBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (CharacterBox.SelectedItem is CharacterInfo character)
+            {
+                GameSession.SelectedCharacter = character;
+                UpdateCharacterHint();
+            }
+        }
+
+        private void UpdateCharacterHint()
+        {
+            CharacterInfo character = SelectedCharacter;
+            CharacterHint.Text = $"{character.Description} {character.StatsText}";
+        }
+
+        private void LevelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (LevelBox.SelectedItem is LevelInfo level)
+            {
+                GameSession.SelectedLevel = level;
+            }
         }
 
         private void Host_Click(object sender, RoutedEventArgs e)
         {
             string name = GetPlayerName();
-            var host = new MultiplayerHost(name);
+            CharacterInfo character = SelectedCharacter;
+            GameSession.SelectedCharacter = character;
+
+            var host = new MultiplayerHost(name, character);
 
             try
             {
@@ -29,7 +113,9 @@ namespace ReeldGame
                 return;
             }
 
-            NavigateTo(new MultiplayerLobby(host, LevelInfo.ForestAmbush));
+            LevelInfo level = SelectedLevel;
+            GameSession.SelectedLevel = level;
+            NavigateTo(new MultiplayerLobby(host, level));
         }
 
         private async void Join_Click(object sender, RoutedEventArgs e)
@@ -45,7 +131,10 @@ namespace ReeldGame
             SetButtonsEnabled(false);
             StatusText.Text = "Подключение...";
 
-            var client = new MultiplayerClient(name);
+            CharacterInfo character = SelectedCharacter;
+            GameSession.SelectedCharacter = character;
+
+            var client = new MultiplayerClient(name, character);
 
             try
             {
@@ -59,7 +148,19 @@ namespace ReeldGame
                 return;
             }
 
-            NavigateTo(new MultiplayerLobby(client, LevelInfo.ForestAmbush));
+            NavigateTo(new MultiplayerLobby(client, SelectedLevel));
+        }
+
+        private void UseWindowsNameCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            bool useWindowsName = UseWindowsNameCheckBox.IsChecked == true;
+
+            if (useWindowsName)
+            {
+                NameBox.Text = Environment.UserName;
+            }
+
+            NameBox.IsEnabled = !useWindowsName;
         }
 
         private string GetPlayerName()
