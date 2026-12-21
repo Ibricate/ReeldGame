@@ -26,7 +26,7 @@ namespace ReeldGame
         }
 
         private void StartGame_Click(object sender, RoutedEventArgs e) { if(Window.GetWindow(this) is MainWindow mainWindow) mainWindow.ChangeWindow(new SelectTypeGame()); }
-        private void Settings_Click(object sender, RoutedEventArgs e) { }
+        private void Settings_Click(object sender, RoutedEventArgs e) { if (Window.GetWindow(this) is MainWindow mainWindow) mainWindow.ChangeWindow(new Settings()); }
         private void Exit_Click (object sender, RoutedEventArgs e) { if(Window.GetWindow(this) is MainWindow mainWindow) mainWindow.Close(); }
     }
 }

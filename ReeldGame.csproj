@@ -19,4 +19,11 @@
     <Resource Include="Resources\**\*.bmp" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Remove="Resources\Music\**\*.*" />
+    <Content Include="Resources\Music\**\*.*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
