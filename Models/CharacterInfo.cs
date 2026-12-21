@@ -13,6 +13,11 @@ namespace ReeldGame.Models
         public int Damage { get; init; }
         public Brush Brush { get; init; } = Brushes.DodgerBlue;
 
+        /// <summary>
+        /// Иконка персонажа: Resources/Units/{Id}.png по правилам UnitTexture.
+        /// </summary>
+        public ImageSource? Icon => ReeldGame.UnitTexture.GetPlayerImage(Id);
+
         public string StatsText => $"HP: {MaxHp}   Урон: {Damage}";
 
         public static CharacterInfo Knight { get; } = new()

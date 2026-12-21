@@ -53,7 +53,7 @@ namespace ReeldGame
 
         private void UpdateDetails()
         {
-            CharacterColor.Fill = _character.Brush;
+            CharacterIcon.Source = _character.Icon;
             CharacterNameText.Text = _character.Name;
             CharacterDescriptionText.Text = _character.Description;
             CharacterStatsText.Text = _character.StatsText;

@@ -6,13 +6,46 @@
              xmlns:local="clr-namespace:ReeldGame"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
-    <Grid HorizontalAlignment="Center"
-          VerticalAlignment="Center">
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Button x:Name="SinglePlayerButton" Grid.Column="0" Content="Одиночная игра" FontSize="20" Margin="5" Click="SinglePlayerButton_Click"/>
-        <Button x:Name="MultiPlayerButton" Grid.Column="1" Content="Многопользовательская игра" FontSize="20" Margin="5" Click="MultiPlayerButton_Click"/>
+    <Grid Margin="32">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel HorizontalAlignment="Center" Margin="0,0,0,28">
+            <TextBlock Text="Выберите режим" Style="{StaticResource TitleText}"
+                       HorizontalAlignment="Center"/>
+            <TextBlock Text="Один герой против врага или бой с другими игроками по сети"
+                       Style="{StaticResource SubtitleText}" TextAlignment="Center" Margin="0,6,0,0"/>
+        </StackPanel>
+
+        <Grid Grid.Row="1" MaxWidth="620" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Button x:Name="SinglePlayerButton" Grid.Column="0" MinHeight="130" Margin="0,0,10,0"
+                    Click="SinglePlayerButton_Click">
+                <StackPanel>
+                    <TextBlock Text="Одиночная игра" FontSize="20" FontWeight="Bold"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="Пройдите три уровня и победите всех врагов"
+                               Style="{StaticResource SubtitleText}"
+                               TextAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Button>
+
+            <Button x:Name="MultiPlayerButton" Grid.Column="1" MinHeight="130" Margin="10,0,0,0"
+                    Click="MultiPlayerButton_Click">
+                <StackPanel>
+                    <TextBlock Text="Многопользовательская игра" FontSize="20" FontWeight="Bold"
+                               TextAlignment="Center"/>
+                    <TextBlock Text="Создайте комнату или подключитесь к хосту по IP"
+                               Style="{StaticResource SubtitleText}"
+                               TextAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Button>
+        </Grid>
     </Grid>
 </UserControl>

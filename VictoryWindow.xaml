@@ -5,27 +5,32 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
         Title="Победа"
-        Height="230" Width="440"
+        Height="250" Width="460"
         WindowStartupLocation="CenterOwner"
-        Background="#FF1B2620"
+        Background="{StaticResource BackgroundBrush}"
         ResizeMode="NoResize"
         ShowInTaskbar="False">
-    <Grid Margin="20">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <TextBlock Text="Победа!" FontSize="28" FontWeight="Bold" Foreground="#FFFFD27A"/>
+        <StackPanel>
+            <TextBlock Text="Победа!" FontSize="30" FontWeight="Bold"
+                       Foreground="{StaticResource AccentBrush}"/>
+            <Rectangle Width="56" Height="3" RadiusX="1.5" RadiusY="1.5"
+                       Fill="{StaticResource AccentBrush}" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+        </StackPanel>
 
-        <StackPanel Grid.Row="1" Margin="0,12,0,12">
-            <TextBlock x:Name="LevelText" FontSize="16" Foreground="White" TextWrapping="Wrap"/>
-            <TextBlock x:Name="NextText" FontSize="14" Foreground="#FFD0D8D2"
+        <StackPanel Grid.Row="1" Margin="0,16,0,12">
+            <TextBlock x:Name="LevelText" FontSize="16" Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="NextText" FontSize="14" Foreground="{StaticResource MutedTextBrush}"
                        Margin="0,8,0,0" TextWrapping="Wrap"/>
         </StackPanel>
 
-        <Button Grid.Row="2" Content="Далее" Width="120" Height="34"
+        <Button Grid.Row="2" Style="{StaticResource AccentButton}" Content="Далее" Width="120" Height="36"
                 HorizontalAlignment="Right" IsDefault="True" Click="Next_Click"/>
     </Grid>
 </Window>

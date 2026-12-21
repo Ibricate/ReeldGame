@@ -20,6 +20,9 @@ namespace ReeldGame
 
         public static Brush? GetPlayerBrush(string characterId) => GetBrush(characterId);
 
+        public static ImageSource? GetPlayerImage(string characterId) =>
+            GetPlayerBrush(characterId) is ImageBrush brush ? brush.ImageSource : null;
+
         public static Brush? GetEnemyBrush(string levelId)
         {
             if (!string.IsNullOrWhiteSpace(levelId))

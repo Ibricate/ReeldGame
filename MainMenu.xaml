@@ -6,9 +6,17 @@
              xmlns:local="clr-namespace:ReeldGame"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
-    <StackPanel Width="350" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <Button Content="Начать игру" FontSize="20" Margin="5" Click="StartGame_Click"/>
-        <Button Content="Настройки" FontSize="20" Margin="5" Click="Settings_Click"/>
-        <Button Content="Выход" FontSize="20" Margin="5" Click="Exit_Click"/>
+    <StackPanel Width="360" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock Text="REELD" Style="{StaticResource TitleText}"
+                   FontSize="44" HorizontalAlignment="Center" Margin="0,0,0,4"/>
+        <Rectangle Width="64" Height="3" RadiusX="1.5" RadiusY="1.5"
+                   Fill="{StaticResource AccentBrush}" HorizontalAlignment="Center" Margin="0,0,0,16"/>
+        <TextBlock Text="Небольшая игра про героя, врага и хилки"
+                   Style="{StaticResource SubtitleText}" TextAlignment="Center" Margin="0,0,0,24"/>
+
+        <Button Content="Начать игру" Style="{StaticResource AccentButton}"
+                FontSize="19" Margin="0,0,0,10" Click="StartGame_Click"/>
+        <Button Content="Настройки" FontSize="19" Margin="0,0,0,10" Click="Settings_Click"/>
+        <Button Content="Выход" FontSize="19" Margin="0,0,0,10" Click="Exit_Click"/>
     </StackPanel>
 </UserControl>

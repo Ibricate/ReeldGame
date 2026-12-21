@@ -7,34 +7,46 @@
         Title="Сетевой бой"
         Height="620" Width="920"
         WindowStartupLocation="CenterOwner"
-        Background="#FF1B2620"
+        Background="{StaticResource BackgroundBrush}"
         ResizeMode="CanMinimize"
         Focusable="True"
         KeyDown="Window_KeyDown"
         KeyUp="Window_KeyUp">
-    <Grid>
+    <Grid Margin="12">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="12,8,12,6">
-            <TextBlock x:Name="PlayerHpText" HorizontalAlignment="Left"
-                       FontSize="16" FontWeight="Bold" Foreground="White"/>
-            <TextBlock x:Name="EnemyHpText" HorizontalAlignment="Right"
-                       FontSize="16" FontWeight="Bold" Foreground="White"/>
+        <Grid Grid.Row="0" Margin="0,0,0,8">
+            <Border HorizontalAlignment="Left" Padding="12,6" MinWidth="220"
+                    Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5">
+                <TextBlock x:Name="PlayerHpText" FontSize="16" FontWeight="Bold"
+                           Foreground="{StaticResource AccentBrush}"/>
+            </Border>
+            <Border HorizontalAlignment="Right" Padding="12,6" MinWidth="220"
+                    Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="5">
+                <TextBlock x:Name="EnemyHpText" FontSize="16" FontWeight="Bold"
+                           Foreground="#FFFF9999" TextAlignment="Right"/>
+            </Border>
         </Grid>
 
-        <Canvas x:Name="Arena" Grid.Row="1" Margin="12,0,12,8"
-                Background="#FF2F4F3F" ClipToBounds="True"
-                Focusable="True" MouseLeftButtonDown="Arena_MouseLeftButtonDown"/>
+        <Border Grid.Row="1" BorderBrush="{StaticResource BorderBrush}"
+                BorderThickness="1" CornerRadius="4" ClipToBounds="True">
+            <Canvas x:Name="Arena" Background="{StaticResource ArenaBrush}"
+                    ClipToBounds="True" Focusable="True"
+                    MouseLeftButtonDown="Arena_MouseLeftButtonDown"/>
+        </Border>
 
-        <Grid Grid.Row="2" Margin="12,0,12,10">
+        <Grid Grid.Row="2" Margin="0,8,0,0">
             <TextBlock Text="WASD / стрелки — ходьба, Space — атака"
-                       VerticalAlignment="Center" Foreground="#FFD0D8D2" FontSize="13"/>
+                       VerticalAlignment="Center" Foreground="{StaticResource MutedTextBrush}" FontSize="13"/>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <TextBlock x:Name="StatusText" VerticalAlignment="Center" Foreground="#FFFFD27A"
+                <TextBlock x:Name="StatusText" VerticalAlignment="Center"
+                           Foreground="{StaticResource AccentBrush}"
                            FontSize="13" Margin="0,0,12,0"/>
                 <Button Content="Выйти" Width="90" Height="30" Click="Close_Click"/>
             </StackPanel>
